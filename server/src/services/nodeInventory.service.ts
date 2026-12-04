@@ -285,7 +285,9 @@ class NodeInventoryService {
           masternodeProTxHash: node.proTxHash,
           masternodeStatus: node.status,
           nodeStatus: node.status,
-          lastSeenAt: node.lastSeen ? new Date(node.lastSeen * 1000) : now,
+          // Being listed is not being seen: without a contact time from the daemon the
+          // sighting stays unknown (the row's lastObservedAt still records the listing).
+          lastSeenAt: node.lastSeen ? new Date(node.lastSeen * 1000) : null,
         });
       }
     }

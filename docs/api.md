@@ -165,7 +165,10 @@ unset.
 
 `nodeInventory.service` collects all sources every `NODE_INVENTORY_POLL_INTERVAL_MS` and stores the result in
 MongoDB. The node-inventory endpoints mark nodes below `NODE_INVENTORY_MIN_VERSION` (default `23.0.0`) as
-deprecated.
+deprecated. In each node row, `lastObservedAt` is when the scanner last found the node in any source, and
+`lastSeenAt` is the newest time its sources give for the node (a feed row without its own time counts the poll
+time). A masternode the daemon lists without a contact time adds no time, so a node known only from that list
+has `lastSeenAt: null`: listed, not seen.
 
 The public Network page uses `GET /api/v1/node-inventory/active-versions`:
 

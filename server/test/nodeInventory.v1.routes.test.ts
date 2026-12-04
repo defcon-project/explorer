@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { networkVersionSampleApiResponseSchema } from '@defcon/shared/dist/contracts';
+import { networkVersionSampleApiResponseSchema, nodeInventoryApiResponseSchema } from '@defcon/shared/dist/contracts';
 import nodeInventoryRoutes from '../src/routes/v1/nodeInventory.v1.routes';
 import { NodeInventory } from '../src/models/NodeInventory';
 
@@ -55,7 +55,8 @@ describe('node inventory version sample', () => {
         protocolVersion: null,
         blockHeight: null,
         sources: ['masternode_rpc'],
-        lastSeenAt: now,
+        // Listed by the daemon without a contact time: not seen, but still observed in this window.
+        lastSeenAt: null,
         lastObservedAt: now,
       },
     ];
@@ -85,5 +86,27 @@ describe('node inventory version sample', () => {
     expect(response.body.data.nodes.find((node: { ip: string }) => node.ip === '198.51.100.2')).toMatchObject({
       lastVersionObservedAt: now.toISOString(),
     });
+  });
+
+  it('lists a masternode that no source has seen with an unknown last-seen time', async () => {
+    const now = new Date();
+    const row = {
+      nodeKey: '198.51.100.3:8192', ip: '198.51.100.3', port: 8192, sources: ['masternode_rpc'], labels: [],
+      walletVersion: null, protocolVersion: null, blockHeight: null, bestBlockHash: null, connections: null,
+      syncProgress: null, nodeStatus: 'POSE_BANNED', chainStatus: 'unknown', blocksDelta: null,
+      masternodeProTxHash: 'a'.repeat(64), masternodeStatus: 'POSE_BANNED',
+      firstSeenAt: now, lastSeenAt: null, lastObservedAt: now,
+    };
+    const lean = jest.fn().mockResolvedValue([row]);
+    const sort = jest.fn().mockReturnValue({ lean });
+    jest.spyOn(NodeInventory, 'find').mockReturnValue({ sort } as never);
+
+    const response = await request(app).get('/api/v1/node-inventory');
+
+    expect(response.status).toBe(200);
+    expect(nodeInventoryApiResponseSchema.safeParse(response.body).success).toBe(true);
+    expect(response.body.data.nodes).toEqual([
+      expect.objectContaining({ ip: '198.51.100.3', lastSeenAt: null, lastObservedAt: now.toISOString(), isStale: false }),
+    ]);
   });
 });

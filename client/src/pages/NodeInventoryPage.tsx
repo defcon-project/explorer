@@ -147,7 +147,7 @@ export default function NodeInventoryPage() {
                   <th>Height</th>
                   <th>Hash</th>
                   <th>MN status</th>
-                  <th>Last observed</th>
+                  <th title="When the explorer last found this node in one of its sources. Being listed is not being seen: the line below shows the last contact a source reported.">Last listed</th>
                 </tr>
               </thead>
               <tbody>
@@ -172,7 +172,9 @@ export default function NodeInventoryPage() {
                     </td>
                     <td>
                       <span className={node.isStale ? 'ni-stale' : 'ni-observed'} title={node.lastObservedAt}>{timeAgo(node.lastObservedAt)}</span>
-                      {node.lastSeenAt && <div className="ni-muted">seen {timeAgo(node.lastSeenAt)}</div>}
+                      <div className="ni-muted" title={node.lastSeenAt ?? undefined}>
+                        {node.lastSeenAt ? `seen ${timeAgo(node.lastSeenAt)}` : 'no sighting reported'}
+                      </div>
                     </td>
                   </tr>
                 ))}

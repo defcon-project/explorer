@@ -16,7 +16,7 @@ vi.mock('../src/services/masternode.service', () => ({
 const DNS_SEEDER_FEED_URL = 'https://seeder.example.com/nodes';
 const TEST_NODES_FEED_URL = 'https://seeder.example.com/fullnodes';
 
-type BulkUpdate = { updateOne: { filter: { nodeKey: string } } };
+type BulkUpdate = { updateOne: { filter: { nodeKey: string }; update: { $set: { lastSeenAt: Date | null } } } };
 
 describe('node inventory scanner external feeds', () => {
   const originalFeeds = {
@@ -48,6 +48,33 @@ describe('node inventory scanner external feeds', () => {
     const updates = bulkWrite.mock.calls[0]?.[0] as BulkUpdate[] | undefined;
     return (updates ?? []).map((update) => update.updateOne.filter.nodeKey).sort();
   }
+
+  function storedLastSeen(): Record<string, Date | null> {
+    const updates = (bulkWrite.mock.calls[0]?.[0] ?? []) as BulkUpdate[];
+    return Object.fromEntries(updates.map((update) => [update.updateOne.filter.nodeKey, update.updateOne.update.$set.lastSeenAt]));
+  }
+
+  it('leaves the last-seen time unknown for a listed masternode that no source has seen', async () => {
+    Object.assign(config.nodeInventory, { dnsSeederApiUrl: '', preReleaseNodesApiUrl: '', preReleaseNodesApiKey: '' });
+    const seenAt = 1_790_000_000;
+    vi.mocked(getEnrichedNodes).mockResolvedValue([
+      // Listed and PoSe-banned, but the daemon reports no contact time for it.
+      { ip: '192.0.2.4', port: 8192, proTxHash: 'a'.repeat(64), status: 'POSE_BANNED', lastSeen: null },
+      { ip: '192.0.2.5', port: 8192, proTxHash: 'b'.repeat(64), status: 'ENABLED', lastSeen: 0 },
+      { ip: '192.0.2.6', port: 8192, proTxHash: 'c'.repeat(64), status: 'ENABLED', lastSeen: seenAt },
+      // The same endpoint is also a direct peer of the explorer's daemon during this poll.
+      { ip: '203.0.113.20', port: 8192, proTxHash: 'd'.repeat(64), status: 'ENABLED', lastSeen: null },
+    ] as never);
+    const before = Date.now();
+
+    await nodeInventoryService.poll();
+
+    const lastSeen = storedLastSeen();
+    expect(lastSeen['192.0.2.4:8192']).toBeNull();
+    expect(lastSeen['192.0.2.5:8192']).toBeNull();
+    expect(lastSeen['192.0.2.6:8192']).toEqual(new Date(seenAt * 1000));
+    expect(lastSeen['203.0.113.20:8192']?.getTime()).toBeGreaterThanOrEqual(before);
+  });
 
   it('skips disabled feeds without polling or logging them', async () => {
     Object.assign(config.nodeInventory, { dnsSeederApiUrl: '', preReleaseNodesApiUrl: '', preReleaseNodesApiKey: '' });

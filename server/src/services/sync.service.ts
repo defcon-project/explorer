@@ -2,8 +2,9 @@ import { config } from '../config';
 import { logger } from '../utils/logger';
 import { rpcService } from './rpc.service';
 import { invalidateChainTip } from './chainTip.service';
-import { invalidateDashboardCache } from '../routes/dashboard.routes';
+import { invalidateDashboardCache, prewarmDashboardOverviewCache } from '../routes/dashboard.routes';
 import { invalidateRichlistCache } from '../routes/richlist.routes';
+import { markStatsStale } from './stats.service';
 import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { Address, AddressRebuild, ADDRESS_REBUILD_COLLECTION } from '../models/Address';
@@ -855,11 +856,18 @@ class SyncService {
         lastHash = processedBlock.hash;
         lastKnownSyncedHeight = currentHeight;
         invalidateChainTip();
-        invalidateDashboardCache();
         invalidateRichlistCache();
 
         const nearTip = currentHeight >= daemonHeight - 2;
         const emitTxEvents = blocksToSync <= 25 || nearTip;
+        // At the chain tip the home page and the statistics are rebuilt for each block, before the
+        // block event goes out, so the browsers that ask on that event get the new block. While
+        // catching up they keep their timed refresh.
+        if (nearTip) {
+          invalidateDashboardCache();
+          markStatsStale();
+          prewarmDashboardOverviewCache().catch((err) => logger.debug('Home page refresh after a block failed:', err));
+        }
         this.publishBlockEvents(processedBlock, emitTxEvents);
 
         // Checkpoint sync state periodically to reduce DB write pressure on long sync runs.

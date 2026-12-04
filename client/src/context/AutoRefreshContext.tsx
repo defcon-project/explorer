@@ -12,6 +12,7 @@ import type {
 
 const WS_RECONNECT_BASE_MS = 1000;
 const WS_RECONNECT_MAX_MS = 15_000;
+const REALTIME_SAFETY_REFRESH_MS = 60_000;
 // The open transaction, block and address pages. A key matches every query that starts with it,
 // and only the queries of the page on screen are asked again ('active').
 const DETAIL_PAGE_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
@@ -131,6 +132,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
   const isPageVisible = usePageVisibility();
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const lastRealtimeSeqRef = useRef<number | null>(null);
+  const lastSyncStatusRef = useRef<string | null>(null);
 
   const setKnownLastBlock = useCallback(
     (next: { height: number; time: number }) => {
@@ -173,11 +175,13 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
     void runRefresh(POLL_REFRESH_QUERY_KEYS);
   }, [isPageVisible, runRefresh]);
 
+  // Without the realtime connection the visible page polls; with it, a rare safety refresh covers
+  // an event that never arrived.
   useEffect(() => {
-    if (!isPageVisible || realtimeConnected) return;
+    if (!isPageVisible) return;
     const interval = window.setInterval(() => {
       void runRefresh(POLL_REFRESH_QUERY_KEYS);
-    }, AUTO_REFRESH_MS);
+    }, realtimeConnected ? REALTIME_SAFETY_REFRESH_MS : AUTO_REFRESH_MS);
     return () => window.clearInterval(interval);
   }, [isPageVisible, realtimeConnected, runRefresh]);
 
@@ -224,6 +228,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
       socket.onopen = () => {
         reconnectAttempt = 0;
         lastRealtimeSeqRef.current = null;
+        lastSyncStatusRef.current = null;
         setRealtimeConnected(true);
       };
 
@@ -260,7 +265,13 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
             applySyncToDashboard(current, parsed.data)
           );
 
-          if (parsed.data.state === 'complete' || parsed.data.state === 'idle' || parsed.data.state === 'error') {
+          // The server repeats an unchanged status every few seconds while it waits for a block.
+          // Only the first status after connecting, and one that changed, asks again.
+          const { state, daemonHeight, lastSyncedHeight, error } = parsed.data;
+          const status = JSON.stringify([state, daemonHeight, lastSyncedHeight, error ?? null]);
+          const changed = status !== lastSyncStatusRef.current;
+          lastSyncStatusRef.current = status;
+          if (changed && (state === 'complete' || state === 'idle' || state === 'error')) {
             scheduleRealtimeRefresh('high', TERMINAL_SYNC_REFRESH_QUERY_KEYS);
           }
           return;
@@ -291,6 +302,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
       disposed = true;
       clearReconnectTimer();
       lastRealtimeSeqRef.current = null;
+      lastSyncStatusRef.current = null;
       setRealtimeConnected(false);
       if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
         socket.close();

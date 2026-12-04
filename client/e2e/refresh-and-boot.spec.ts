@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
+﻿import { expect, test, type Page, type WebSocketRoute } from '@playwright/test';
 import { renderBootData } from '../../server/src/utils/bootData';
 import { stubApi } from './apiStub';
 
@@ -54,4 +54,128 @@ test('malformed preload data does not prevent normal API rendering @smoke', asyn
   });
   await page.goto('/mining');
   await expect(page.locator('.rewards-kpi--mn .stat-value')).toHaveText('123');
+});
+
+const TIP = 170_000;
+const NOW = 1_788_609_600; // 2026-09-05 12:00:00 UTC
+const homeBlock = (height: number) => ({
+  hash: `${height}`.padStart(64, 'b'), height, time: NOW - (TIP - height) * 150, nTx: 1, confirmations: 1, reward: 10_500,
+  minedBy: 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ', producer: { address: 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf', kind: 'staker' }, size: 300,
+});
+const homeOverview = (tip: number) => ({
+  success: true, data: { stats: {}, blocks: Array.from({ length: 10 }, (_, n) => homeBlock(tip - n)), txs: [], transfers: [] },
+});
+const idleAt = (height: number) => ({ state: 'idle', daemonHeight: height, lastSyncedHeight: height, blocksRemaining: 0, progress: 100, message: 'Already at chain tip.' });
+
+/** A realtime connection that stays open; `send` delivers an event with the next sequence number. */
+async function realtimeConnection(page: Page) {
+  let socket: WebSocketRoute | null = null;
+  let seq = 1;
+  await page.routeWebSocket('**/ws', (ws) => {
+    socket = ws;
+    ws.send(JSON.stringify({ type: 'hello', ts: new Date().toISOString(), seq: 1, data: {} }));
+  });
+  return {
+    async send(type: string, data: unknown) {
+      await expect.poll(() => socket !== null).toBe(true);
+      seq += 1;
+      socket!.send(JSON.stringify({ type, ts: new Date().toISOString(), seq, data }));
+    },
+  };
+}
+
+/** Counts the requests for `endpoint` and lets the other routes answer them. */
+async function countRequests(page: Page, endpoint: string) {
+  const counter = { requests: 0 };
+  await page.route(`**${endpoint}*`, (route) => {
+    counter.requests += 1;
+    return route.fallback();
+  });
+  return counter;
+}
+
+// A request a timer started reaches the route a moment later; give it that moment before saying none came.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+test('an unchanged sync status the server repeats does not ask again, a changed one does @smoke', async ({ page }) => {
+  await page.clock.install();
+  const realtime = await realtimeConnection(page);
+  await stubApi(page, { '/api/dashboard/overview': homeOverview(TIP) });
+  const overview = await countRequests(page, '/api/dashboard/overview');
+  await page.goto('/');
+  await expect(page.locator('.latest-height').first()).toHaveText('#170,000');
+  await page.clock.runFor(1_000);
+  await settle();
+  const loaded = overview.requests;
+
+  // The first status after connecting asks again.
+  await realtime.send('sync:status', idleAt(TIP));
+  await page.clock.runFor(1_000);
+  await expect.poll(() => overview.requests).toBeGreaterThan(loaded);
+  await settle();
+  const afterFirst = overview.requests;
+
+  // The server sends the same status every ten seconds while no block comes.
+  for (let n = 0; n < 3; n += 1) {
+    await realtime.send('sync:status', idleAt(TIP));
+    await page.clock.runFor(10_000);
+  }
+  await settle();
+  expect(overview.requests).toBe(afterFirst);
+
+  await realtime.send('sync:status', idleAt(TIP + 1));
+  await page.clock.runFor(1_000);
+  await expect.poll(() => overview.requests).toBeGreaterThan(afterFirst);
+});
+
+test('over the realtime connection a page still asks again once a minute, and not more often @smoke', async ({ page }) => {
+  await page.clock.install();
+  await realtimeConnection(page);
+  await stubApi(page, { '/api/dashboard/overview': homeOverview(TIP) });
+  const overview = await countRequests(page, '/api/dashboard/overview');
+  await page.goto('/');
+  await expect(page.locator('.latest-height').first()).toHaveText('#170,000');
+  await page.clock.runFor(1_000);
+  await settle();
+  const initial = overview.requests;
+
+  await page.clock.runFor(50_000);
+  await settle();
+  expect(overview.requests).toBe(initial);
+
+  await page.clock.runFor(10_000);
+  await expect.poll(() => overview.requests).toBeGreaterThan(initial);
+});
+
+test('a new block announced over the realtime connection is first on the home page @smoke', async ({ page }) => {
+  const realtime = await realtimeConnection(page);
+  let tip = TIP;
+  await stubApi(page);
+  await page.route('**/api/dashboard/overview*', (route) => route.fulfill({ json: homeOverview(tip) }));
+  await page.goto('/');
+  await expect(page.locator('.latest-height').first()).toHaveText('#170,000');
+
+  tip = TIP + 1;
+  await realtime.send('block:new', { hash: homeBlock(tip).hash, height: tip, time: homeBlock(tip).time, txCount: 1 });
+
+  await expect(page.locator('.latest-height').first()).toHaveText('#170,001');
+});
+
+test('the mempool page keeps asking over the realtime connection, which announces no new unconfirmed transaction @smoke', async ({ page }) => {
+  await page.clock.install();
+  await realtimeConnection(page);
+  await stubApi(page);
+  const mempool = { requests: 0 };
+  await page.route('**/api/mempool?*', (route) => {
+    mempool.requests += 1;
+    return route.fulfill({ json: { success: true, data: { info: { size: 0, bytes: 0 }, txs: [] } } });
+  });
+  await page.goto('/mempool');
+  await expect.poll(() => mempool.requests).toBeGreaterThan(0);
+  await page.clock.runFor(1_000);
+  await settle();
+  const initial = mempool.requests;
+
+  await page.clock.runFor(15_000);
+  await expect.poll(() => mempool.requests).toBeGreaterThan(initial);
 });

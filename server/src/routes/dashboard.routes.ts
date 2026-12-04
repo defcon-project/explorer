@@ -96,8 +96,11 @@ type DashboardPayload = {
   };
 };
 
-let cached: { atMs: number; payload: DashboardPayload } | null = null;
-let inFlight: Promise<DashboardPayload> | null = null;
+// Moves on when a block is indexed at the chain tip. A snapshot of an earlier generation is out of
+// date even within its TTL; it stays only as the fallback for a failed rebuild.
+let generation = 0;
+let cached: { atMs: number; payload: DashboardPayload; generation: number } | null = null;
+let inFlight: { generation: number; promise: Promise<DashboardPayload> } | null = null;
 
 async function buildDashboardPayload(): Promise<DashboardPayload> {
   const [stats, tip, blocks, txs, transferCandidates, syncState, daemonHeightResult] = await Promise.all([
@@ -156,18 +159,22 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
 }
 
 export async function getDashboardPayload(): Promise<DashboardPayload> {
-  if (cached && Date.now() - cached.atMs < TTL_MS) {
+  if (cached && cached.generation === generation && Date.now() - cached.atMs < TTL_MS) {
     return cached.payload;
   }
 
-  if (!inFlight) {
-    inFlight = buildDashboardPayload();
+  // A build that started before the latest block is not joined: it may have read the old lists.
+  if (!inFlight || inFlight.generation !== generation) {
+    inFlight = { generation, promise: buildDashboardPayload() };
   }
 
   const activeInFlight = inFlight;
   try {
-    const payload = await activeInFlight;
-    cached = { atMs: Date.now(), payload };
+    const payload = await activeInFlight.promise;
+    // An older build that finishes late does not replace a newer snapshot.
+    if (!cached || activeInFlight.generation >= cached.generation) {
+      cached = { atMs: Date.now(), payload, generation: activeInFlight.generation };
+    }
     return payload;
   } finally {
     if (inFlight === activeInFlight) {
@@ -181,13 +188,12 @@ export async function prewarmDashboardOverviewCache(): Promise<void> {
 }
 
 /**
- * Sync calls this after each indexed block. Keep the short-lived dashboard
- * snapshot warm instead of forcing a cold DB/RPC fan-out on every block.
+ * Sync calls this when it indexes a block at the chain tip (not while catching up): the next
+ * request, or the prewarm sync starts right after, builds a new snapshot. Until one is built the
+ * current snapshot stays as the fallback for a failed rebuild.
  */
 export function invalidateDashboardCache(): void {
-  // TTL-based refresh keeps the UI fresh enough while avoiding cache stampedes
-  // during active chain periods.
-  return;
+  generation += 1;
 }
 
 router.get('/overview', withCachePolicy('no-store'), async (_req: Request, res: Response) => {

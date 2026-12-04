@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 
-// Fallback polling interval used when websocket stream is unavailable.
+// Polling interval of the visible page when the realtime connection is down; over the connection
+// only the mempool page asks this often (AutoRefreshContext has a rarer safety refresh).
 export const AUTO_REFRESH_MS = 15_000;
 
 export const queryClient = new QueryClient({

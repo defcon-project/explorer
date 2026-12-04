@@ -70,7 +70,7 @@ test('row selection creates a shareable ban permalink without querying every nod
   await expect(panel(page)).toContainText('verified historical ban');
   await page.reload(); await expect(panel(page)).toContainText('verified historical ban');
   await page.getByLabel('Find node').fill('198.51.100.42');
-  expect(new URL(page.url()).searchParams.has('ban')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.has('ban')).toBe(false);
   await expect(panel(page).locator('.ban-proof')).toHaveCount(0);
 });
 

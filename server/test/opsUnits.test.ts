@@ -17,6 +17,95 @@ const guardOf = (unit: string, checkout: string) => readFileSync(path.join(unitD
     .replaceAll(' )', ' \\)'))
   .join(' && ');
 
+const unitLines = (unit: string) => readFileSync(path.join(unitDir, unit), 'utf8').split(/\r?\n/);
+// The lines of one [Section] of a unit, comments left out.
+const sectionOf = (unit: string, section: string) => {
+  const lines = unitLines(unit);
+  const start = lines.indexOf(`[${section}]`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith('['));
+  return start < 0 ? [] : rest.slice(0, end < 0 ? rest.length : end).filter((line) => line && !line.startsWith('#'));
+};
+
+describe('the alert for the backup units', () => {
+  for (const unit of ['deftrack-backup.service', 'deftrack-restore-check.service']) {
+    it(`${unit} starts the alert unit when it fails, named after itself`, () => {
+      expect(sectionOf(unit, 'Unit')).toContain('OnFailure=deftrack-alert@%N.service');
+    });
+  }
+
+  it('runs the installed copy of the script, not the checkout, and reads .env as data', () => {
+    const service = sectionOf('deftrack-alert@.service', 'Service');
+    expect(service).toContain('ExecStart=/usr/bin/bash /usr/local/lib/deftrack/notify-failure.sh --env-file /opt/deftrack/.env %i');
+    expect(service.filter((line) => line.includes('/opt/deftrack/scripts'))).toEqual([]);
+    expect(service.filter((line) => line.startsWith('EnvironmentFile='))).toEqual([]);
+    expect(service).toEqual(expect.arrayContaining(['NoNewPrivileges=true', 'ProtectSystem=strict']));
+  });
+});
+
+// File modes mean little in Git Bash on Windows.
+describe.runIf(process.platform === 'linux')('the guard of the alert unit', () => {
+  let root: string;
+  let installed: string;
+  const me = process.env.USER ?? spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
+
+  // The ExecStartPre lines with the installed folder moved here and, unless the case is about
+  // another owner, "root" standing for this account, which owns the test files.
+  const run = (owner = me) => spawnSync('bash', ['-c', unitLines('deftrack-alert@.service')
+    .filter((line) => line.startsWith('ExecStartPre='))
+    .map((line) => line.slice('ExecStartPre='.length)
+      .replaceAll('/usr/local/lib/deftrack', installed)
+      .replaceAll('! -user root', `! -user ${owner}`)
+      .replaceAll('%%', '%')
+      .replaceAll('( ', '\\( ')
+      .replaceAll(' )', ' \\)'))
+    .join(' && ')], { encoding: 'utf8' });
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'ops-alert-'));
+    installed = path.join(root, 'deftrack');
+    mkdirSync(installed);
+    writeFileSync(path.join(installed, 'notify-failure.sh'), '');
+    chmodSync(installed, 0o755);
+    chmodSync(path.join(installed, 'notify-failure.sh'), 0o644);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('lets a closed copy through', () => {
+    const result = run();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  for (const [open, mode] of [['', 0o775], ['', 0o777], ['notify-failure.sh', 0o664], ['notify-failure.sh', 0o666]] as const) {
+    it(`stops when "${open || 'the folder'}" has mode ${mode.toString(8)}`, () => {
+      chmodSync(path.join(installed, open), mode);
+      const result = run();
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain(`Another account could change: ${path.join(installed, open).replace(/\/$/, '')}`);
+    });
+  }
+
+  it('stops when the script is a link', () => {
+    const script = path.join(installed, 'notify-failure.sh');
+    const target = path.join(root, 'elsewhere.sh');
+    writeFileSync(target, '');
+    rmSync(script);
+    symlinkSync(target, script);
+    const result = run();
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain(script);
+  });
+
+  it.runIf(me !== 'root')('stops when the copy does not belong to root', () => {
+    const result = run('root');
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain('Another account could change:');
+  });
+});
+
 // File modes mean little in Git Bash on Windows.
 describe.runIf(process.platform === 'linux')('the guard of the backup units', () => {
   let root: string;

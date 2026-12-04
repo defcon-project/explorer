@@ -1,6 +1,7 @@
 # Reference systemd unit for one restore check of the newest backup;
 # deftrack-restore-check.timer starts it. It does not touch the live database or
 # the service. See "Scheduled Backups" in docs/operations.md for the setup.
+# A failure starts deftrack-alert@.service (OnFailure=), which sends a Telegram message.
 #
 # /opt/deftrack is a neutral example checkout path, and "admin" stands for the
 # account that owns the checkout. The throwaway MongoDB works in a hidden folder
@@ -18,6 +19,7 @@
 [Unit]
 Description=DefTrack MongoDB restore check
 After=deftrack-backup.service
+OnFailure=deftrack-alert@%N.service
 
 [Service]
 Type=oneshot

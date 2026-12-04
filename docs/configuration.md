@@ -95,7 +95,8 @@ Also set these in production:
     addresses)
 - Admin and integrations:
   - `ADMIN_API_KEY` (at least 32 characters)
-  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID` (set both or neither; only this Telegram user can use the bot)
+  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID` (set both or neither; only this Telegram user can use the bot; the backup alerts
+    use the same bot, see [Alerts](operations.md#alerts))
   - `TELEGRAM_REINDEX_COMMAND`, `TELEGRAM_DAEMON_STATUS_COMMAND` (optional shell commands behind the bot's
     `/reindex` and `/daemonstatus`; empty disables the command)
 - Frontend:

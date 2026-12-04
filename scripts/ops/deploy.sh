@@ -84,8 +84,9 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
 fi
 
 preflight_args=(--app-dir "$APP_DIR" --service "$SERVICE_NAME" --health-url "$HEALTH_URL" --require-clean)
-# A rollback is how an unhealthy service recovers, so it must not wait for readiness.
-[[ -z "$ROLLBACK_TO" ]] || preflight_args+=(--skip-health)
+# A rollback is how an unhealthy service recovers, so it must not wait for readiness, nor stop
+# because the release it leaves asks for a newer Node than this host has.
+[[ -z "$ROLLBACK_TO" ]] || preflight_args+=(--skip-health --warn-old-node)
 bash "$SCRIPT_DIR/preflight.sh" "${preflight_args[@]}"
 
 current_branch="$(git -C "$APP_DIR" rev-parse --abbrev-ref HEAD)"

@@ -4,6 +4,9 @@
   "license": "MIT",
   "private": true,
   "description": "DeFCoN Blockchain Explorer",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "shared",
     "server",

@@ -84,6 +84,7 @@ npm run ops:preflight -- --require-clean
 Preflight fails if any of these checks fails:
 
 - The checkout is a Git repository with a root `package.json`.
+- Node is at least the major version that `package.json` names in `engines` (`"node": ">=22"`). npm only warns about an older Node, and the build can still pass before the app fails at run time. The version in `.node-version`, which CI uses, has the same major. With `--warn-old-node`, which a rollback passes, an older Node is only a warning.
 - The environment file exists.
 - The worktree is clean. This check applies only with `--require-clean`.
 - `MONGODB_URI` can be resolved.
@@ -165,7 +166,7 @@ npm run ops:deploy -- --rollback-to <commit> --dry-run
 npm run ops:deploy -- --rollback-to <commit> --skip-tests
 ```
 
-A rollback follows the deployment steps from `npm ci` onward, including the separate client build, the publish step and the readiness check, with `git reset --hard` in place of the fetch. Preflight skips the readiness check, because the service may be the reason for the rollback. The target must be an ancestor of the current commit, and the worktree must be clean. The next deploy fast-forwards again.
+A rollback follows the deployment steps from `npm ci` onward, including the separate client build, the publish step and the readiness check, with `git reset --hard` in place of the fetch. Preflight skips the readiness check, because the service may be the reason for the rollback. For the same reason it only warns when Node is older than the release being left asks for: preflight reads that release's `package.json`, and a deploy checks it before the fetch, so a release that raises the Node version is installed by a deploy that still saw the old one. Upgrade Node before deploying such a release. The target must be an ancestor of the current commit, and the worktree must be clean. The next deploy fast-forwards again.
 
 While a rollback runs, an untracked `ROLLBACK-IN-PROGRESS` file keeps the worktree dirty. The checkout already holds the target's scripts by then, and those may not know the lock, but their preflight refuses a dirty worktree, so `ops:deploy` cannot start beside the rollback. The file goes when the rollback ends. If Git is set to hide untracked files (`status.showUntrackedFiles=no`), this cannot work, so the rollback stops before changing anything; remove that setting and run it again.
 

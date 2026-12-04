@@ -155,7 +155,8 @@ describe.skipIf(!canRun)('production client publish and deploy', { timeout: 120_
       'DEPLOY_BRANCH', 'CLIENT_KEEP_RELEASES', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) {
       delete env[key];
     }
-    env.PATH = `${stubDir}${path.delimiter}${process.env.PATH}`;
+    // The scripts' node must be the one running this test: the fixture's engines field uses its version.
+    env.PATH = [stubDir, path.dirname(process.execPath), process.env.PATH].join(path.delimiter);
     env.STUB_LOG = posix(logFile);
     env.STUB_APP = posix(app);
     env.STUB_DIR = posix(stubDir);
@@ -208,7 +209,8 @@ describe.skipIf(!canRun)('production client publish and deploy', { timeout: 120_
     git('remote', 'add', 'origin', posix(path.join(root, 'origin.git')));
     writeFiles(app, {
       '.gitignore': 'dist/\nnode_modules/\n.env\n',
-      'package.json': '{"name":"fixture"}\n',
+      // Preflight stops unless package.json names a Node major that the running one meets.
+      'package.json': `${JSON.stringify({ name: 'fixture', engines: { node: `>=${process.versions.node.split('.')[0]}` } })}\n`,
       'release.txt': 'first\n',
     });
     const first = commit('first');
@@ -744,6 +746,37 @@ describe.skipIf(!canRun)('production client publish and deploy', { timeout: 120_
       expect(calls()).not.toContain('npm --prefix');
       expect(calls()).not.toContain('restart with');
       expect(snapshot(dist)).toEqual(before);
+    });
+
+    it('stops before changing anything when the Node is older than package.json asks', () => {
+      createCheckout();
+      const major = Number(process.versions.node.split('.')[0]);
+      writeFiles(app, { 'package.json': `${JSON.stringify({ name: 'fixture', engines: { node: `>=${major + 1}` } })}\n` });
+      const asking = commit('asks for a newer Node');
+      const before = snapshot(dist);
+
+      const result = deploy();
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`is older than this release needs: Node ${major + 1} or newer`);
+      expect(git('rev-parse', 'HEAD')).toBe(asking);
+      expect(calls()).not.toContain('npm --prefix');
+      expect(calls()).not.toContain('restart with');
+      expect(snapshot(dist)).toEqual(before);
+    });
+
+    it('still rolls back when the release it leaves asks for a newer Node, with a warning', () => {
+      const { installed } = createCheckout();
+      const major = Number(process.versions.node.split('.')[0]);
+      writeFiles(app, { 'package.json': `${JSON.stringify({ name: 'fixture', engines: { node: `>=${major + 1}` } })}\n` });
+      commit('asks for a newer Node');
+
+      const result = deploy('--rollback-to', installed);
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).toContain(`is older than this release needs: Node ${major + 1} or newer (package.json engines); going on, as this is a rollback`);
+      expect(git('rev-parse', 'HEAD')).toBe(installed);
+      expect(calls()).toContain('restart with');
     });
 
     it('stops when the checkout holds commits the expected one does not contain', () => {

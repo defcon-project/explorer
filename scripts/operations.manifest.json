@@ -14,7 +14,7 @@
       "path": "scripts/ops/preflight.sh",
       "status": "supported",
       "owner": "DeFTrack maintainers",
-      "purpose": "Read-only production checkout, environment, service, and readiness validation.",
+      "purpose": "Read-only production checkout, Node version, environment, service, and readiness validation.",
       "invocation": "npm run ops:preflight -- --require-clean",
       "safety": "Does not modify Git, dependencies, service state, or data and never prints secret values."
     },

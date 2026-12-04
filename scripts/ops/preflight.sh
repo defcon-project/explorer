@@ -6,6 +6,7 @@ source "$SCRIPT_DIR/lib.sh"
 
 REQUIRE_CLEAN=0
 SKIP_HEALTH=0
+WARN_OLD_NODE=0
 
 usage() {
   cat <<'EOF'
@@ -19,6 +20,8 @@ Options:
   --health-url URL  Readiness endpoint
   --require-clean   Fail if the Git worktree is dirty
   --skip-health     Do not query the running application
+  --warn-old-node   Only warn when Node is older than package.json asks
+                    (a rollback uses it)
   -h, --help        Show this help
 EOF
 }
@@ -30,6 +33,7 @@ while [[ $# -gt 0 ]]; do
     --health-url) HEALTH_URL="$2"; shift 2 ;;
     --require-clean) REQUIRE_CLEAN=1; shift ;;
     --skip-health) SKIP_HEALTH=1; shift ;;
+    --warn-old-node) WARN_OLD_NODE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
@@ -52,7 +56,34 @@ dirty="$(git -C "$APP_DIR" status --porcelain)"
 
 log "Checkout: $APP_DIR"
 log "Git: $branch @ $commit"
-log "Node: $(node --version), npm: $(npm --version)"
+
+# package.json names the oldest Node this release runs on, as "engines": {"node": ">=N"}. npm only
+# warns about an older one, and the build may still pass before the app fails at run time. A rollback
+# passes --warn-old-node: it is how a release that does not run on this Node gets replaced, so there
+# the check must not stop it.
+node_version="$(node --version)"
+node_major="${node_version#v}"
+node_major="${node_major%%.*}"
+[[ "$node_major" =~ ^[0-9]{1,4}$ ]] || die "Cannot read the Node version: $node_version"
+node_engines="$(node -p 'const engines = require(process.argv[1]).engines; (engines && engines.node) || ""' "$APP_DIR/package.json")" \
+  || die "Cannot read $APP_DIR/package.json"
+node_problem=""
+if [[ "$node_engines" =~ ^\>=[[:space:]]*([0-9]{1,4})$ ]]; then
+  # Base 10: a leading zero must not turn the number into octal.
+  node_min_major=$((10#${BASH_REMATCH[1]}))
+  (( 10#$node_major >= node_min_major )) \
+    || node_problem="Node $node_version is older than this release needs: Node $node_min_major or newer (package.json engines)"
+else
+  node_problem="package.json must name the oldest Node major it runs on as \"engines\": {\"node\": \">=N\"}, not '$node_engines'"
+fi
+if [[ -z "$node_problem" ]]; then
+  log "Node: $node_version (the release needs $node_min_major or newer), npm: $(npm --version)"
+elif [[ "$WARN_OLD_NODE" -eq 1 ]]; then
+  warn "$node_problem; going on, as this is a rollback"
+  log "Node: $node_version, npm: $(npm --version)"
+else
+  die "$node_problem"
+fi
 
 if [[ -n "$dirty" ]]; then
   if [[ "$REQUIRE_CLEAN" -eq 1 ]]; then

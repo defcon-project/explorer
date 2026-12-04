@@ -1,0 +1,31 @@
+# Reference systemd unit that sends a Telegram message when a DefTrack unit fails.
+# deftrack-backup.service and deftrack-restore-check.service start it with
+# OnFailure=deftrack-alert@%N.service, so the instance (%i) is the name of the unit that
+# failed. See "Scheduled Backups" in docs/operations.md for the setup.
+#
+# It uses the explorer's own bot: TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_ID from .env.
+# /opt/deftrack is a neutral example checkout path, and "admin" stands for the account
+# that owns the checkout and can read .env.
+#
+# The script runs from a copy that root installed outside the checkout, not from the
+# checkout itself. The backup units refuse to start when the checkout has been opened to
+# other accounts, and that failure must still be reported; a script from the checkout
+# would be refused by the same guard. The script reads two keys from .env as data and
+# runs nothing from it. The ExecStartPre line stops here if another account could change
+# the installed copy.
+
+[Unit]
+Description=DefTrack alert: %i failed
+
+[Service]
+Type=oneshot
+User=admin
+ExecStartPre=/usr/bin/find /usr/local/lib/deftrack ( -type l -o -perm /022 -o ! -user root ) -printf "Another account could change: %%p\n" -exec false {} +
+ExecStart=/usr/bin/bash /usr/local/lib/deftrack/notify-failure.sh --env-file /opt/deftrack/.env %i
+TimeoutStartSec=2min
+
+# Sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only

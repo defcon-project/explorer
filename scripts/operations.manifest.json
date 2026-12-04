@@ -51,6 +51,14 @@
       "safety": "Never reads MONGODB_URI or touches the service: it starts its own MongoDB in a private temporary folder beside the backups, listening only on a socket in that folder and on no TCP port, and removes both when it ends."
     },
     {
+      "path": "scripts/ops/notify-failure.sh",
+      "status": "supported",
+      "owner": "DeFTrack maintainers",
+      "purpose": "Send a Telegram message that a backup or restore-check unit failed, with the explorer's own bot.",
+      "invocation": "Run by deftrack-alert@.service from a copy root installs in /usr/local/lib/deftrack; by hand: notify-failure.sh --env-file /opt/deftrack/.env --dry-run deftrack-backup",
+      "safety": "Standalone and read-only: reads TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_ID from .env as data, never prints them, and hands the token to curl on standard input so it stays out of the process list. --dry-run sends nothing."
+    },
+    {
       "path": "scripts/ops/backup-pull.sh",
       "status": "supported",
       "owner": "DeFTrack maintainers",

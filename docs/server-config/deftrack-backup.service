@@ -1,5 +1,6 @@
 # Reference systemd unit for one MongoDB backup; deftrack-backup.timer starts it.
 # See "Scheduled Backups" in docs/operations.md for the setup.
+# A failure starts deftrack-alert@.service (OnFailure=), which sends a Telegram message.
 #
 # /opt/deftrack is a neutral example checkout path, and "admin" stands for the
 # account that owns the checkout and can read .env. The sandbox lets the script
@@ -17,6 +18,7 @@
 [Unit]
 Description=DefTrack MongoDB backup
 After=mongod.service
+OnFailure=deftrack-alert@%N.service
 
 [Service]
 Type=oneshot

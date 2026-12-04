@@ -28,6 +28,7 @@ The scripts require bash, systemd, GNU coreutils and findutils, `git`, `node`/`n
 | `cloudflare-allowlist.conf` | `/etc/nginx/snippets/cloudflare-allowlist.conf` | Accept connections from Cloudflare edge ranges only |
 | `deftrack-backup.service`, `.timer` | `/etc/systemd/system/` | Nightly MongoDB backup, sandboxed (see [Scheduled Backups](#scheduled-backups)) |
 | `deftrack-restore-check.service`, `.timer` | `/etc/systemd/system/` | Weekly restore check of the newest backup |
+| `deftrack-alert@.service` | `/etc/systemd/system/` | Telegram message when the backup or the restore check fails |
 | `deftrack-backup-pull.service`, `.timer` | `/etc/systemd/system/` on a second host | Nightly copy of the backups to that host |
 
 ### Script defaults and overrides
@@ -252,9 +253,11 @@ sudo chmod -R u=rwX,g=rX,o= /opt/deftrack/backups/mongodb
 sudo find /opt/deftrack/backups/mongodb -type d -exec chmod g+s {} +
 ```
 
-The units run scripts from the checkout as its owner, so the first command closes the checkout to other accounts, members of its group included. The next two must then exit with 0, in this order: an account that could write there before may have left files of its own, which it can still change, or changed a script. If one of them fails, find out why before you go on. The units refuse to start, and name the path, if the checkout, the scripts or `.env` become writable by the group or by everybody or belong to another account, or if the scripts or `.env` are symbolic links. `npm run ops:deploy` keeps them closed; a `git pull` by hand under a umask of `002` does not. The folders above the checkout must belong to root and be closed to others; `namei -l /opt/deftrack/scripts/ops/backup.sh` shows them. The copy account can then read the backup root and nothing else can reach it; new backups inherit its group. Install `deftrack-backup.service`, `deftrack-backup.timer`, `deftrack-restore-check.service` and `deftrack-restore-check.timer`, with the paths and the account adjusted, then:
+The units run scripts from the checkout as its owner, so the first command closes the checkout to other accounts, members of its group included. The next two must then exit with 0, in this order: an account that could write there before may have left files of its own, which it can still change, or changed a script. If one of them fails, find out why before you go on. The units refuse to start, and name the path, if the checkout, the scripts or `.env` become writable by the group or by everybody or belong to another account, or if the scripts or `.env` are symbolic links. `npm run ops:deploy` keeps them closed; a `git pull` by hand under a umask of `002` does not. The folders above the checkout must belong to root and be closed to others; `namei -l /opt/deftrack/scripts/ops/backup.sh` shows them. The copy account can then read the backup root and nothing else can reach it; new backups inherit its group. Install `deftrack-backup.service`, `deftrack-backup.timer`, `deftrack-restore-check.service`, `deftrack-restore-check.timer` and `deftrack-alert@.service`, with the paths and the account adjusted, and a copy of the alert script (see [Alerts](#alerts) below), then:
 
 ```bash
+sudo install -d /usr/local/lib/deftrack
+sudo install -m 644 /opt/deftrack/scripts/ops/notify-failure.sh /usr/local/lib/deftrack/
 sudo systemctl daemon-reload
 sudo systemctl start deftrack-backup.service
 sudo systemctl start deftrack-restore-check.service
@@ -293,7 +296,18 @@ The copy step only counts a backup that has its `.complete` marker and whose fil
 
 To restore from a copy, bring it back to the backup root of the explorer host and run `npm run ops:restore` as usual; the checksums come along.
 
-**Nothing sends an alert.** A failed backup, check or copy leaves a failed unit and a journal entry, and nothing more. Look at them on a schedule, or connect `OnFailure=` to your own alerting:
+### Alerts
+
+When the backup or the restore check fails, systemd starts `deftrack-alert@.service`, which sends a Telegram message with the explorer's own bot: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_ID` from `.env` (see [Configuration](configuration.md)). The message names the unit, the host and the time; the details stay in the journal. The admin account must have started a chat with the bot, or Telegram refuses the message. Without the two keys, the alert unit fails and says why in its own journal.
+
+The alert runs from the copy in `/usr/local/lib/deftrack`, not from the checkout. The units refuse to start when the checkout has been opened to other accounts, and that failure must still be reported; a script from the checkout would be refused by the same guard. So install the copy again whenever `scripts/ops/notify-failure.sh` changes, with the `install` line above. Check the setup without sending anything, then send one test message:
+
+```bash
+sudo -u admin bash /usr/local/lib/deftrack/notify-failure.sh --env-file /opt/deftrack/.env --dry-run deftrack-backup
+sudo systemctl start deftrack-alert@test.service
+```
+
+The copy on the second host sends no alert. Its failures, like every other one, leave a failed unit and a journal entry; look at them on a schedule:
 
 ```bash
 systemctl --failed

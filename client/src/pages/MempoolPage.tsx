@@ -5,6 +5,8 @@ import {
   HiOutlineDocumentText,
 } from 'react-icons/hi2';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../context/AutoRefreshContext';
+import { AUTO_REFRESH_MS } from '../queryClient';
 import { fetchMempool, fetchStats } from '../services/api';
 import { truncateHash, formatAge, formatBytes, formatCoin } from '../utils/formatters';
 import './PageStyles.css';
@@ -12,9 +14,13 @@ import './MempoolPage.css';
 import { txPath } from '../utils/routes';
 
 export default function MempoolPage() {
+  const { realtimeConnected } = useAutoRefresh();
   const mempoolQuery = useQuery({
     queryKey: ['mempool', 25],
     queryFn: () => fetchMempool(25),
+    // No realtime event announces a new unconfirmed transaction, so over the realtime connection
+    // the page asks on its own; without it, the fallback polling already does.
+    refetchInterval: realtimeConnected ? AUTO_REFRESH_MS : false,
   });
   const { data: stats } = useQuery({
     queryKey: ['stats'],

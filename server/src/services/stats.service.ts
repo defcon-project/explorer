@@ -164,19 +164,35 @@ async function tryGetActiveMasternodes(): Promise<number | undefined> {
   return undefined;
 }
 
-let cached: { atMs: number; data: StatsData } | null = null;
+// Moves on when a block is indexed at the chain tip (markStatsStale): figures computed for an
+// earlier generation are recomputed even within their TTL, and a computation that started before
+// the block is not joined. While the indexer catches up, the TTL alone decides.
+let generation = 0;
+let cached: { atMs: number; data: StatsData; generation: number } | null = null;
 let inFlight: Promise<StatsData> | null = null;
-// Refresh by TTL, not on every indexed block, to keep the dashboard cache hot.
+let inFlightGeneration = 0;
 const STATS_TTL_MS = Math.max(30_000, Math.max(0, config.cache.ttlSeconds) * 3000);
+
+export function markStatsStale(): void {
+  generation += 1;
+}
+
+/** The current generation, for caches built on top of these figures (the /api/stats route). */
+export function getStatsGeneration(): number {
+  return generation;
+}
 
 export async function getStatsData(forceRefresh = false): Promise<StatsData> {
   const now = Date.now();
-  if (!forceRefresh && cached && STATS_TTL_MS > 0 && now - cached.atMs < STATS_TTL_MS) {
+  if (!forceRefresh && cached && cached.generation === generation && STATS_TTL_MS > 0 && now - cached.atMs < STATS_TTL_MS) {
     return cached.data;
   }
-  if (inFlight) {
+  if (inFlight && inFlightGeneration === generation) {
     return inFlight;
   }
+
+  const startedFor = generation;
+  inFlightGeneration = startedFor;
 
   inFlight = (async () => {
     const chainTip = await getChainTip();
@@ -455,13 +471,17 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
       stakingWallets,
     };
 
-    cached = { atMs: now, data };
+    // An older computation that finishes late does not replace newer figures.
+    if (!cached || startedFor >= cached.generation) {
+      cached = { atMs: now, data, generation: startedFor };
+    }
     return data;
   })();
 
+  const active = inFlight;
   try {
-    return await inFlight;
+    return await active;
   } finally {
-    inFlight = null;
+    if (inFlight === active) inFlight = null;
   }
 }

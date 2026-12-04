@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { OperatorDiagnosisPanel, nodePermalink } from '../components/OperatorDiagnosisPanel';
 import { BannedByPanel } from '../components/BannedByPanel';
+import { BanArchivePanel, useBanArchive } from '../components/BanArchivePanel';
 import Pager from '../components/ui/Pager';
 import TimeText from '../components/ui/TimeText';
 import { useSiteHeaderHeight } from '../hooks/useSiteHeaderHeight';
@@ -38,11 +39,12 @@ import './PageStyles.css';
 import './MasternodeHealthPage.css';
 import './BanDetectionPage.css';
 
-type WindowKey = 'q60' | '24h' | '7d' | '30d' | '90d';
+type WindowKey = 'era' | '24h' | '7d' | '30d' | '90d';
 type TimelineMode = 'fresh' | 'recovered' | 'still' | 'all';
 
+/** The first option follows the current consensus era: Q60 now, v23.1 once the node shows its activation. */
 const WINDOW_OPTIONS: { key: WindowKey; label: string; hours: number }[] = [
-  { key: 'q60', label: 'Since Q60', hours: 2160 },
+  { key: 'era', label: 'Since era start', hours: 2160 },
   { key: '24h', label: '24h', hours: 24 },
   { key: '7d', label: '7 days', hours: 168 },
   { key: '30d', label: '30 days', hours: 720 },
@@ -55,6 +57,7 @@ const PAGE_SECTIONS = [
   { id: 'nodes', label: 'Nodes' },
   { id: 'diagnosis', label: 'Diagnosis' },
   { id: 'waves', label: 'Waves' },
+  { id: 'archive', label: 'Archive' },
 ] as const;
 
 /** Height of the sticky section menu, in pixels; the CSS reads it from `--bd-nav-h`. */
@@ -126,7 +129,7 @@ function waveNodeStatusLabel(status?: string): string {
 
 export function BanDetectionPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [windowKey, setWindowKey] = useState<WindowKey>('q60');
+  const [windowKey, setWindowKey] = useState<WindowKey>('era');
   const [windowMinutes, setWindowMinutes] = useState(30);
   const [minNodes, setMinNodes] = useState(3);
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('fresh');
@@ -147,15 +150,22 @@ export function BanDetectionPage() {
 
   const { data: response, isError, isLoading, isFetching, refetch } = useQuery<BanWaveAnalysisView>({
     queryKey: ['ban-waves', windowKey, win.hours, windowMinutes, minNodes],
-    queryFn: () => fetchBanWaveAnalysis({ hours: win.hours, windowMinutes, minNodes, scope: windowKey === 'q60' ? 'q60' : 'rolling' }),
+    // Every window stays inside the v23.1 era once it is active; earlier bans are in the archive.
+    queryFn: () => fetchBanWaveAnalysis({ hours: win.hours, windowMinutes, minNodes,
+      ...(windowKey === 'era' ? { scope: 'era' as const } : { scope: 'rolling' as const, fromEra: true }) }),
     refetchInterval: paused || !isPageVisible ? false : 90_000,
     staleTime: 45_000,
   });
   const data = isError ? undefined : response;
+  const archiveQuery = useBanArchive(paused || !isPageVisible);
+  const eraInfo = archiveQuery.isError ? undefined : archiveQuery.data?.era;
+  const inV231 = data?.analysisScope?.era === 'v231' || eraInfo?.current === 'v231';
+  const eraName = inV231 ? 'v23.1' : 'Q60';
+  const v231Height = data?.analysisScope?.era === 'v231' ? data.analysisScope.activationHeight : eraInfo?.v231Height ?? null;
   const trackedNodes = data?.trackedNodes ?? [];
   const visibleNodes = trackedNodes.filter((node) => (!repeatsOnly || node.banCount > 1) &&
     `${node.nodeId} ${node.proTxHash ?? ''} ${node.service}`.toLowerCase().includes(nodeFilter.toLowerCase()));
-  const periodLabel = windowKey === 'q60' ? 'Since Q60 activation' : `Selected period: ${win.label}`;
+  const periodLabel = windowKey === 'era' ? `Since ${eraName} activation` : `Selected period: ${win.label}`;
   const eventCount = trackedNodes.reduce((sum, node) => sum + node.banCount, 0);
 
   // A new period, search or filter starts the node table again on its first page. A refresh of the
@@ -289,8 +299,13 @@ export function BanDetectionPage() {
             PoSe Watch
           </h1>
           <p className="page-subtitle">
-            Current masternode state and confirmed PoSe ban history. Compare events after
-            the Q60 consensus activation at block 144888 with earlier periods.
+            {inV231 ? <>
+              Current masternode state and confirmed PoSe ban history since the v23.1 upgrade
+              {v231Height != null && ` at block ${v231Height}`}. Ban waves from before it are in the <a href="#archive">archive</a>.
+            </> : <>
+              Current masternode state and confirmed PoSe ban history. Compare events after
+              the Q60 consensus activation at block 144888 with earlier periods.
+            </>}
           </p>
         </div>
         <div className="bd-header-controls">
@@ -303,7 +318,7 @@ export function BanDetectionPage() {
                 className={`bd-chip-btn ${windowKey === w.key ? 'active' : ''}`}
                 onClick={() => setWindowKey(w.key)}
               >
-                {w.label}
+                {w.key === 'era' ? `Since ${eraName}` : w.label}
               </button>
             ))}
           </div>
@@ -342,6 +357,7 @@ export function BanDetectionPage() {
           {periodLabel} · History from <TimeText value={data.analysisScope.from} />
           {data.analysisScope.historyLimited && ' · Limited to the retained history window'}
           {data.analysisScope.unclassifiedEvents > 0 && ` · ${data.analysisScope.unclassifiedEvents} events excluded: ban block unknown`}
+          {data.analysisScope.kind === 'rolling' && data.analysisScope.era === 'v231' && <> · Bans from before v23.1 are in the <a href="#archive">archive</a></>}
         </p>}
       </section>
 
@@ -354,7 +370,9 @@ export function BanDetectionPage() {
       <section className="mnh-stats-grid bd-current-stats">
         <KPI icon={<HiOutlineGlobeAlt />} label="Registered" value={data?.rpcAvailable && data.dataStatus !== 'stale' ? formatNumber(data.registeredTotal) : 'Unknown'} sub="Current daemon snapshot" />
         <KPI icon={<HiOutlineBolt />} label="Active" value={data?.rpcAvailable && data.dataStatus !== 'stale' ? formatNumber(data.currentValid) : 'Unknown'} sub="ENABLED + POSE_PENALTY" />
-        <KPI icon={<HiOutlineFire />} label="Currently banned" value={data?.rpcAvailable && data.dataStatus !== 'stale' ? formatNumber(data.currentPoseBanned) : 'Unknown'} sub="Includes bans from earlier periods" />
+        <KPI icon={<HiOutlineFire />} label="Currently banned" value={data?.rpcAvailable && data.dataStatus !== 'stale' ? formatNumber(data.currentPoseBanned) : 'Unknown'}
+          sub={data?.rpcAvailable && data.dataStatus !== 'stale' && data.currentPoseBannedBeforeEra != null
+            ? `${formatNumber(data.currentPoseBannedBeforeEra)} of them banned before v23.1` : 'Includes bans from earlier periods'} />
         <KPI icon={<HiOutlineExclamationTriangle />} label="Active with penalty" value={data?.rpcAvailable && data.dataStatus !== 'stale' ? formatNumber(data.currentPosePenalty) : 'Unknown'} sub="Already included in Active" />
       </section>
       <h2 className="mnh-panel-title bd-section-title">{periodLabel}</h2>
@@ -389,9 +407,10 @@ export function BanDetectionPage() {
           value={data ? humanDuration(data.kpis.meanTimeBetweenWavesSec) : '-'}
           sub="Lower = more clustered"
         />
-        <BanTypeShareKpi hours={win.hours} since={data?.analysisScope?.from}
-          fromHeight={windowKey === 'q60' ? data?.analysisScope?.activationHeight : undefined}
-          enabled={!!data && !isError && data.dataStatus !== 'stale'} paused={paused || !isPageVisible} />
+        {/* Q400_60 stops forming at v23.1, so its ban share only describes the Q60 era. */}
+        {!inV231 && <BanTypeShareKpi hours={win.hours} since={data?.analysisScope?.from}
+          fromHeight={windowKey === 'era' && data?.analysisScope?.kind === 'q60' ? data.analysisScope.activationHeight : undefined}
+          enabled={!!data && !isError && data.dataStatus !== 'stale'} paused={paused || !isPageVisible} />}
       </section>
 
       {/* Timeline ComposedChart */}
@@ -502,7 +521,7 @@ export function BanDetectionPage() {
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 {activationBucket && <ReferenceLine
                   yAxisId="left" x={activationBucket} stroke="var(--accent)" strokeDasharray="4 4"
-                  label={{ value: 'Q60 · 144888', position: 'insideTopLeft', fill: 'var(--accent)', fontSize: 11 }}
+                  label={{ value: `${data.analysisScope?.era === 'v231' ? 'v23.1' : 'Q60'} · ${data.analysisScope?.activationHeight ?? ''}`, position: 'insideTopLeft', fill: 'var(--accent)', fontSize: 11 }}
                 />}
                 {waveBands.map((band, idx) => (
                   <ReferenceArea
@@ -642,6 +661,8 @@ export function BanDetectionPage() {
           <WaveCard key={w.id} wave={w} />
         ))}
       </section>
+
+      <BanArchivePanel query={archiveQuery} />
     </div>
   );
 }

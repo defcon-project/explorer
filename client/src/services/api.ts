@@ -25,6 +25,7 @@ import type {
   MasternodeHealthView,
   MasternodeEventsView,
   BanWaveAnalysisView,
+  PoseBanArchiveView,
   NodeInventoryView,
   NetworkNoiseSummaryView,
   ProviderTagBulkSubmissionInput,
@@ -416,7 +417,9 @@ export async function fetchOperatorDiagnosis() {
 }
 
 export async function fetchBanWaveAnalysis(opts: {
-  scope?: 'rolling' | 'q60';
+  scope?: 'rolling' | 'q60' | 'era';
+  /** With the rolling scope: start no earlier than the v23.1 era once it is active. */
+  fromEra?: boolean;
   hours?: number;
   windowMinutes?: number;
   minNodes?: number;
@@ -424,6 +427,7 @@ export async function fetchBanWaveAnalysis(opts: {
 } = {}) {
   const params: Record<string, string | number> = {};
   if (opts.scope) params.scope = opts.scope;
+  if (opts.fromEra) params.fromEra = 1;
   if (opts.hours) params.hours = opts.hours;
   if (opts.windowMinutes) params.windowMinutes = opts.windowMinutes;
   if (opts.minNodes) params.minNodes = opts.minNodes;
@@ -433,6 +437,16 @@ export async function fetchBanWaveAnalysis(opts: {
     params,
   });
   return data.data;
+}
+
+export async function fetchBanArchive() {
+  const { data } = await api.get<ApiEnvelope<PoseBanArchiveView>>('/v1/masternodes/ban-archive');
+  return data.data;
+}
+
+/** A plain link, so the browser downloads the file itself. */
+export function banArchiveDownloadUrl(format: 'csv' | 'json'): string {
+  return `${API_BASE}/api/v1/masternodes/ban-archive/download?format=${format}`;
 }
 
 export async function fetchNodeInventory() {

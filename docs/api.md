@@ -38,6 +38,30 @@ Auto timeline buckets use the effective duration for Q60 views.
 Wave grouping remains tunable with `windowMinutes` (5–120), `minNodes` (2–50), and
 `bucket`. Geographic/operator concentration is correlation, not proof of a cause.
 
+### The v23.1 era and the archive of earlier bans
+
+`scope=era` is the current consensus era. The v23.1 activation height comes from the
+daemon (`getblockchaininfo.softforks.v231.height`), so a release that moves it needs
+no code change. Until the daemon shows that block, `scope=era` is the Q60 view. From
+it on, the view selects confirmed bans whose ban block is at or above the v23.1
+height, starts no earlier than that block's time, and reports `analysisScope.kind`
+`v231` with `era: "v231"`. A daemon that does not report the height keeps the Q60
+view. With `scope=rolling&fromEra=1` (the page's other periods), a window inside the
+v23.1 era starts no earlier than its activation and leaves out bans from earlier
+blocks. `currentPoseBannedBeforeEra` counts the currently banned nodes whose ban block
+is before v23.1; it is null outside that era or without live data.
+
+Twelve blocks after the activation block, the server copies every stored ban event
+whose ban block is before v23.1 (and those without a known ban block detected before
+the activation time) into a collection without the 90-day TTL, once. Events already
+removed by the retention are not in it. `GET /api/v1/masternodes/ban-archive` reports
+the era and whether the archive is `unavailable`, `pending` (with the freeze height)
+or `frozen` (cutoff block, row count, SHA-256 of both files and a summary per era).
+`GET /api/v1/masternodes/ban-archive/download?format=csv|json` serves the frozen file
+as an attachment; it answers 404 until the archive exists. The server rebuilds the
+file from the stored rows and refuses to serve it if it no longer matches the stored
+hash. Stored events carry no ASN, so the archive has no ASN columns.
+
 | Group | |
 |---|---|
 | `/api/health` | `GET /api/health` and `/api/health/live` report MongoDB connectivity. `/api/health/ready` also checks daemon RPC and returns `ok`, `degraded` or `down`; the deploy script waits on it |

@@ -230,12 +230,15 @@ export const banWaveTimelinePointSchema = z.object({
 
 export const banWaveAnalysisSchema = z.object({
   analysisScope: z.object({
-    kind: z.enum(['rolling', 'q60']),
+    kind: z.enum(['rolling', 'q60', 'v231']),
     from: isoDateTime,
+    /** First block of the era named by `era`; Q60 for a plain rolling window. */
     activationHeight: nonNegativeInteger,
     activatedAt: isoDateTime.nullable(),
     historyLimited: z.boolean(),
     unclassifiedEvents: nonNegativeInteger,
+    /** The era whose start bounds this view. Absent on a plain rolling window. */
+    era: z.enum(['q60', 'v231']).optional(),
   }).optional(),
   dataStatus: z.enum(['fresh', 'stale']).optional(),
   trackedNodes: z.array(z.object({
@@ -256,6 +259,8 @@ export const banWaveAnalysisSchema = z.object({
   bucket: z.enum(['auto', '15min', 'hour', 'day']),
   rpcAvailable: z.boolean(),
   currentPoseBanned: nonNegativeInteger,
+  /** Currently banned nodes whose ban block is before the v23.1 era; null outside that era or without live data. */
+  currentPoseBannedBeforeEra: nonNegativeInteger.nullable().optional(),
   currentPosePenalty: nonNegativeInteger,
   currentValid: nonNegativeInteger,
   registeredTotal: nonNegativeInteger,
@@ -350,9 +355,55 @@ export const banWaveAnalysisSchema = z.object({
   waves: z.array(banWaveDetailSchema),
 });
 
+/** Ban events of one era inside the frozen archive. Wave counts use the default 30 minute / 3 node grouping. */
+export const poseBanArchiveEraSummarySchema = z.object({
+  era: z.enum(['pre-q60', 'q60', 'unknown']),
+  fromHeight: nonNegativeInteger.nullable(),
+  toHeight: nonNegativeInteger.nullable(),
+  events: nonNegativeInteger,
+  confirmedEvents: nonNegativeInteger,
+  uniqueNodes: nonNegativeInteger,
+  waves: nonNegativeInteger,
+  largestWave: nonNegativeInteger,
+  firstAt: isoDateTime.nullable(),
+  lastAt: isoDateTime.nullable(),
+});
+
+/**
+ * The one-time copy of the ban events recorded before the v23.1 upgrade. It is written once, a few
+ * blocks after the upgrade activates, and never changes afterwards.
+ */
+export const poseBanArchiveSchema = z.object({
+  generatedAt: isoDateTime,
+  era: z.object({
+    current: z.enum(['q60', 'v231', 'unknown']),
+    v231Height: nonNegativeInteger.nullable(),
+    v231ActivatedAt: isoDateTime.nullable(),
+    tipHeight: nonNegativeInteger.nullable(),
+  }),
+  archive: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('unavailable') }),
+    z.object({ status: z.literal('pending'), freezesAtHeight: nonNegativeInteger }),
+    z.object({
+      status: z.literal('frozen'),
+      cutoffHeight: nonNegativeInteger,
+      cutoffBlockHash: z.string().regex(/^[0-9a-f]{64}$/),
+      cutoffAt: isoDateTime,
+      frozenAt: isoDateTime,
+      rows: nonNegativeInteger,
+      csvSha256: z.string().regex(/^[0-9a-f]{64}$/),
+      jsonSha256: z.string().regex(/^[0-9a-f]{64}$/),
+      waveWindowMinutes: nonNegativeInteger.positive(),
+      waveMinNodes: nonNegativeInteger.positive(),
+      eras: z.array(poseBanArchiveEraSummarySchema),
+    }),
+  ]),
+});
+
 export const masternodeHealthApiResponseSchema = apiSuccessSchema(masternodeHealthSchema);
 export const masternodeEventsApiResponseSchema = apiSuccessSchema(masternodeEventsSchema);
 export const banWaveAnalysisApiResponseSchema = apiSuccessSchema(banWaveAnalysisSchema);
+export const poseBanArchiveApiResponseSchema = apiSuccessSchema(poseBanArchiveSchema);
 
 export type MasternodeEventContract = z.infer<typeof masternodeEventSchema>;
 export type MasternodeHealthSnapshotContract = z.infer<typeof masternodeHealthSnapshotSchema>;
@@ -371,3 +422,6 @@ export type BanWaveAnalysisContract = z.infer<typeof banWaveAnalysisSchema>;
 export type MasternodeHealthApiResponse = z.infer<typeof masternodeHealthApiResponseSchema>;
 export type MasternodeEventsApiResponse = z.infer<typeof masternodeEventsApiResponseSchema>;
 export type BanWaveAnalysisApiResponse = z.infer<typeof banWaveAnalysisApiResponseSchema>;
+export type PoseBanArchiveEraSummaryContract = z.infer<typeof poseBanArchiveEraSummarySchema>;
+export type PoseBanArchiveContract = z.infer<typeof poseBanArchiveSchema>;
+export type PoseBanArchiveApiResponse = z.infer<typeof poseBanArchiveApiResponseSchema>;

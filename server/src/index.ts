@@ -18,6 +18,7 @@ import { seedNodeService } from './services/seedNode.service';
 import { nodeInventoryService } from './services/nodeInventory.service';
 import { poseChainService } from './services/poseChain.service';
 import { networkNoiseRetentionService } from './services/networkNoiseRetention.service';
+import { poseBanArchiveService } from './services/poseBanArchive.service';
 import { cachePrewarmService } from './services/cachePrewarm.service';
 import { realtimeService } from './services/realtime.service';
 import { telegramService } from './services/telegram.service';
@@ -226,6 +227,7 @@ function startBackgroundServices(reason: string): void {
   cachePrewarmService.start();
   poseChainService.start().catch(() => logger.warn('PoSe chain collector could not start'));
   networkNoiseRetentionService.start().catch(() => logger.warn('Network noise receipt retention could not start'));
+  poseBanArchiveService.start().catch(() => logger.warn('PoSe ban archive task could not start'));
   telegramService.start();
 }
 
@@ -461,6 +463,7 @@ async function stopServices(): Promise<void> {
   networkHealthService.stop();
   seedNodeService.stop();
   networkNoiseRetentionService.stop();
+  poseBanArchiveService.stop();
   await Promise.all([
     syncService.stop(),
     masternodePollerService.stop(),

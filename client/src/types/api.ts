@@ -7,6 +7,7 @@ import type {
   BanWaveDetailContract,
   BanWaveDetailNodeContract,
   BanWaveTimelinePointContract,
+  PoseBanArchiveContract,
   MasternodeAnalyticsContract,
   MasternodeBanWaveContract,
   MasternodeClusterContract,
@@ -516,6 +517,7 @@ export type BanWaveDetailNode = BanWaveDetailNodeContract;
 export type BanWaveDetail = BanWaveDetailContract;
 export type BanWaveTimelinePoint = BanWaveTimelinePointContract;
 export type BanWaveAnalysisView = BanWaveAnalysisContract;
+export type PoseBanArchiveView = PoseBanArchiveContract;
 
 export type NodeInventoryChainStatus = NodeInventoryChainStatusContract;
 export type NodeInventoryNodeView = NodeInventoryNodeContract;

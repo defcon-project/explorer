@@ -57,8 +57,8 @@ test('the section menu stays below the site header and each link lands below it 
   await open(page);
   const menu = page.getByRole('navigation', { name: 'Page sections' });
   const links = menu.getByRole('link');
-  await expect(links).toHaveText(['Overview', 'Nodes', 'Diagnosis', 'Waves']);
-  for (const [name, id] of [['Overview', 'overview'], ['Nodes', 'nodes'], ['Diagnosis', 'diagnosis'], ['Waves', 'waves']]) {
+  await expect(links).toHaveText(['Overview', 'Nodes', 'Diagnosis', 'Waves', 'Archive']);
+  for (const [name, id] of [['Overview', 'overview'], ['Nodes', 'nodes'], ['Diagnosis', 'diagnosis'], ['Waves', 'waves'], ['Archive', 'archive']]) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveAttribute('href', `#${id}`);
   }
   const headerHeight = (await page.locator('header.header').boundingBox())!.height;
@@ -73,7 +73,7 @@ test('the section menu stays below the site header and each link lands below it 
   expect(nodesTop).toBeLessThanOrEqual(bottom + 24);
 
   // Near the end of the page a section may not reach the menu, but it is never hidden under it.
-  for (const [name, id] of [['Diagnosis', 'diagnosis'], ['Waves', 'waves'], ['Overview', 'overview']]) {
+  for (const [name, id] of [['Diagnosis', 'diagnosis'], ['Waves', 'waves'], ['Archive', 'archive'], ['Overview', 'overview']]) {
     await menu.getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`#${id}$`));
     await expect(page.locator(`#${id}`)).toBeInViewport();

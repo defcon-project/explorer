@@ -764,3 +764,26 @@
     box-shadow: inset 0 -1px 0 var(--border-soft);
   }
 }
+
+/* Archive of the ban events recorded before v23.1. */
+.bd-archive-eras {
+  margin: 0 0 0.85rem;
+  padding-left: 1.1rem;
+  line-height: 1.6;
+}
+
+.bd-archive-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.bd-archive-downloads a {
+  text-decoration: none;
+}
+
+.bd-archive-hash code {
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}

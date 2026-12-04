@@ -1,0 +1,22 @@
+{
+  "advisories": [
+    {
+      "id": "GHSA-mwp4-54f8-5fhr",
+      "package": "ip-address",
+      "reason": "Comes with geoip-lite 1.4 (ip-address 5); the fix means changing geoip-lite's major version, a larger change of its own.",
+      "until": "2027-01-31"
+    },
+    {
+      "id": "GHSA-x8j4-g9rr-8j87",
+      "package": "react-router",
+      "reason": "The fix is in react-router 7; the client uses 6.30, and moving to 7 is a larger change of its own.",
+      "until": "2027-01-31"
+    },
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "reason": "The fix is in zod 4; the workspaces use 3.25, and moving to 4 is a larger change of its own.",
+      "until": "2027-01-31"
+    }
+  ]
+}

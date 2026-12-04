@@ -77,7 +77,8 @@ npm run test:e2e:smoke -w @defcon/client # browser smoke tests (needs: npx playw
 ```
 
 Every push to `main` and every pull request runs the same checks in
-[GitHub Actions](.github/workflows/ci.yml), plus a build of the MCP server.
+[GitHub Actions](.github/workflows/ci.yml), plus a build of the MCP server. A separate
+[weekly audit](CONTRIBUTING.md#dependency-audit) checks the production dependencies for known advisories.
 
 ## Deploying
 

@@ -41,7 +41,7 @@ test('permalink, action evidence, touch details and operator notice @smoke', asy
   await page.locator('.operator-diagnosis summary').filter({ hasText: 'REVIVE_LOOP' }).click();
   await expect(page.getByText('Pause automated revival and investigate.')).toBeVisible();
   await page.locator('.operator-panel').screenshot({ path: testInfo.outputPath('operator-panel.png') });
-  expect(new URL(page.url()).searchParams.get('node')).toBe('198.51.100.43');
+  await expect.poll(() => new URL(page.url()).searchParams.get('node')).toBe('198.51.100.43');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 test('unknown DSL state shows its reason and no simulation @smoke', async ({ page }) => {

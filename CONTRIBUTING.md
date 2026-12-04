@@ -81,6 +81,16 @@ hostnames in examples.
   [deftrack.xyz](https://deftrack.xyz).
 - Address review comments with new commits while the review is ongoing.
 
+### Dependency audit
+
+Every Monday, on demand, and on pull requests that change the lockfile or the audit's own files,
+[a workflow](.github/workflows/audit.yml) runs `npm audit` on the production dependencies. It fails on a high
+or critical advisory, unless [`.github/audit-allowlist.json`](.github/audit-allowlist.json) lists it with the
+reason it cannot be fixed yet and a date to look at it again; after that date it fails again. Moderate and low
+advisories are listed in the job summary only. Fix an advisory by updating the dependency; add it to the
+allowlist only when the fix needs a larger change, and remove the entry once the fix is in. Run the check
+locally with `node scripts/ci/audit-check.mjs`.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the MIT license (see

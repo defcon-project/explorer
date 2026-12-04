@@ -12,9 +12,13 @@ import { getEnrichedNodes } from '../src/services/masternode.service';
 import { MasternodeEvent } from '../src/models/MasternodeEvent';
 import { NodeInventory } from '../src/models/NodeInventory';
 import { rpcService } from '../src/services/rpc.service';
+import { resolvePoseEra } from '../src/services/poseEra.service';
 
 vi.mock('../src/services/masternode.service', () => ({
   getEnrichedNodes: vi.fn(),
+}));
+vi.mock('../src/services/poseEra.service', () => ({
+  resolvePoseEra: vi.fn(),
 }));
 
 function mockEventFind(rows: Array<Record<string, unknown>>) {
@@ -419,5 +423,124 @@ describe('masternodes v1 per-node routes', () => {
       detectedAt: detectedAt.toISOString(),
     });
     expect(typeof res.body.data[0]._id).toBe('string');
+  });
+});
+
+describe('masternodes v1 ban waves in the v23.1 era', () => {
+  const app = express();
+  app.use('/api/v1/masternodes', masternodesV1Routes);
+  const HASH = 'd'.repeat(64);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(resolvePoseEra).mockReset();
+  });
+
+  function activeEra(activatedAt: Date) {
+    vi.mocked(resolvePoseEra).mockResolvedValue({
+      status: 'active', v231Height: 187200, tipHeight: 187400, activatedAt, activationHash: HASH,
+    });
+  }
+
+  function banRows(now: number) {
+    const row = { proTxHash: null, previousStatus: 'POSE_BAN_HEIGHT', service: '198.51.100.9:8192' };
+    return [
+      // Banned before v23.1, first seen after it: belongs to the archive.
+      { ...row, nodeId: 'late-old', proTxHash: 'protx-late-old', poseBanHeight: 187150, detectedHeight: 187210, detectedAt: new Date(now - 50 * 60_000) },
+      { ...row, nodeId: 'first', proTxHash: 'protx-first', poseBanHeight: 187200, detectedAt: new Date(now - 40 * 60_000) },
+      { ...row, nodeId: 'second', proTxHash: 'protx-second', poseBanHeight: 187260, detectedAt: new Date(now - 20 * 60_000) },
+      { ...row, nodeId: 'no-block', proTxHash: 'protx-no-block', poseBanHeight: null, previousStatus: 'ENABLED', currentStatus: 'POSE_BANNED', detectedAt: new Date(now - 10 * 60_000) },
+    ];
+  }
+
+  it('starts the era view at the v23.1 activation block and counts carried-over bans separately', async () => {
+    const now = Date.now();
+    const activatedAt = new Date(Math.floor((now - 2 * 3_600_000) / 1000) * 1000);
+    activeEra(activatedAt);
+    const rpc = vi.spyOn(rpcService, 'call').mockRejectedValue(new Error('Q60 lookup must not run in the v23.1 era'));
+    vi.mocked(getEnrichedNodes).mockResolvedValue([
+      { id: 'carried', proTxHash: 'protx-carried', status: 'POSE_BANNED', poseBanHeight: 186000 },
+      { id: 'first', proTxHash: 'protx-first', status: 'POSE_BANNED', poseBanHeight: 187200 },
+      { id: 'unknown-block', proTxHash: 'protx-unknown', status: 'POSE_BANNED', poseBanHeight: null },
+      { id: 'live', proTxHash: 'protx-live', status: 'ENABLED' },
+    ] as never);
+    mockEventFind(banRows(now));
+    mockInventoryFind();
+
+    const res = await request(app).get('/api/v1/masternodes/ban-waves').query({ scope: 'era', hours: 2000 });
+
+    expect(res.status).toBe(200);
+    expect(banWaveAnalysisApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(rpc).not.toHaveBeenCalled();
+    const filter = vi.mocked(MasternodeEvent.find).mock.calls[0][0] as { detectedAt: { $gte: Date } };
+    expect(filter.detectedAt.$gte.toISOString()).toBe(activatedAt.toISOString());
+    expect(res.body.data.analysisScope).toEqual({
+      kind: 'v231', era: 'v231', from: activatedAt.toISOString(), activationHeight: 187200,
+      activatedAt: activatedAt.toISOString(), historyLimited: false, unclassifiedEvents: 1,
+    });
+    expect(res.body.data.trackedNodes.map((node: { proTxHash: string }) => node.proTxHash).sort()).toEqual(['protx-first', 'protx-second']);
+    expect(res.body.data.currentPoseBanned).toBe(3);
+    expect(res.body.data.currentPoseBannedBeforeEra).toBe(1);
+    expect(res.body.data.bucket).toBe('15min');
+  });
+
+  it('keeps the Q60 view until the node shows the v23.1 activation block', async () => {
+    const now = Date.now();
+    vi.mocked(resolvePoseEra).mockResolvedValue({ status: 'pending', v231Height: 187200, tipHeight: 181477 });
+    const rpc = vi.spyOn(rpcService, 'call').mockImplementation(async (method) =>
+      (method === 'getblockhash' ? 'q60-hash' : { time: Math.floor((now - 3_600_000) / 1000) }) as never);
+    vi.mocked(getEnrichedNodes).mockResolvedValue([{ id: 'banned', status: 'POSE_BANNED', poseBanHeight: 150000 }] as never);
+    mockEventFind([]);
+    mockInventoryFind();
+
+    const res = await request(app).get('/api/v1/masternodes/ban-waves').query({ scope: 'era', hours: 2001 });
+
+    expect(res.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('getblockhash', [144888]);
+    expect(res.body.data.analysisScope).toMatchObject({ kind: 'q60', era: 'q60', activationHeight: 144888 });
+    expect(res.body.data.currentPoseBannedBeforeEra).toBeNull();
+  });
+
+  it('clips a rolling window at the v23.1 activation and leaves out bans from earlier blocks', async () => {
+    const now = Date.now();
+    const activatedAt = new Date(Math.floor((now - 2 * 3_600_000) / 1000) * 1000);
+    activeEra(activatedAt);
+    vi.mocked(getEnrichedNodes).mockResolvedValue([]);
+    mockEventFind(banRows(now));
+    mockInventoryFind();
+
+    const res = await request(app).get('/api/v1/masternodes/ban-waves').query({ hours: 2002, fromEra: '1' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.analysisScope).toEqual({
+      kind: 'rolling', era: 'v231', from: activatedAt.toISOString(), activationHeight: 187200,
+      activatedAt: activatedAt.toISOString(), historyLimited: false, unclassifiedEvents: 0,
+    });
+    // The rolling view keeps a ban without a known block, as it always has.
+    expect(res.body.data.trackedNodes.map((node: { proTxHash: string }) => node.proTxHash).sort())
+      .toEqual(['protx-first', 'protx-no-block', 'protx-second']);
+    expect(res.body.data.currentPoseBannedBeforeEra).toBe(0);
+  });
+
+  it('leaves a rolling window unchanged before v23.1 and when the era is not asked for', async () => {
+    const now = Date.now();
+    vi.mocked(resolvePoseEra).mockResolvedValue({ status: 'unknown', tipHeight: null });
+    vi.mocked(getEnrichedNodes).mockResolvedValue([]);
+    mockEventFind(banRows(now));
+    mockInventoryFind();
+
+    const pending = await request(app).get('/api/v1/masternodes/ban-waves').query({ hours: 2003, fromEra: '1' });
+    expect(pending.status).toBe(200);
+    expect(pending.body.data.analysisScope).toEqual({
+      kind: 'rolling', from: expect.any(String), activationHeight: 144888, activatedAt: null, historyLimited: false, unclassifiedEvents: 0,
+    });
+    expect(pending.body.data.trackedNodes).toHaveLength(4);
+    expect(pending.body.data.currentPoseBannedBeforeEra).toBeNull();
+
+    vi.mocked(resolvePoseEra).mockClear();
+    const plain = await request(app).get('/api/v1/masternodes/ban-waves').query({ hours: 2004 });
+    expect(plain.status).toBe(200);
+    expect(resolvePoseEra).not.toHaveBeenCalled();
+    expect(plain.body.data.trackedNodes).toHaveLength(4);
   });
 });

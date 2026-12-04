@@ -43,11 +43,15 @@ export function deduplicateBanEvents(events: HistoricalBanEvent[]) {
 }
 
 /** Use the ban block, never the later discovery height, to assign an era. */
-export function selectQ60BanEvents(events: HistoricalBanEvent[]) {
+export function selectEraBanEvents(events: HistoricalBanEvent[], fromHeight: number) {
   return events.filter((event) =>
     isConfirmedBanTransition(event) && event.poseBanHeight != null &&
-    event.poseBanHeight >= Q60_ACTIVATION_HEIGHT
+    event.poseBanHeight >= fromHeight
   );
+}
+
+export function selectQ60BanEvents(events: HistoricalBanEvent[]) {
+  return selectEraBanEvents(events, Q60_ACTIVATION_HEIGHT);
 }
 
 /** One row per identity; duplicate observations of the same ban are not repeats. */

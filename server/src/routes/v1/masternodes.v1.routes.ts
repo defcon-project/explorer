@@ -14,6 +14,7 @@ import { withCachePolicy } from '../../middleware/cachePolicy';
 import { MasternodeEvent } from '../../models/MasternodeEvent';
 import { NodeInventory } from '../../models/NodeInventory';
 import { getEnrichedNodes } from '../../services/masternode.service';
+import { resolvePoseEra } from '../../services/poseEra.service';
 import { rpcService } from '../../services/rpc.service';
 import {
   banEventIdentity,
@@ -21,7 +22,7 @@ import {
   classifyHistoricalBanEvents,
   deduplicateBanEvents,
   Q60_ACTIVATION_HEIGHT,
-  selectQ60BanEvents,
+  selectEraBanEvents,
   summarizeTrackedBanNodes,
   isActiveMasternodeStatus,
   type BanWaveSeverity,
@@ -766,6 +767,10 @@ router.get('/health', withCachePolicy('short'), async (req: Request, res: Respon
  *   - windowMinutes: 5..120 (default 30) - sliding window for wave grouping
  *   - minNodes:      2..50 (default 3) - minimum unique nodes to qualify as wave
  *   - bucket:        'auto' | '15min' | 'hour' | 'day' (default auto)
+ *   - scope:         'rolling' (default) | 'q60' | 'era'. 'era' is the current consensus era:
+ *                    v23.1 once the node shows its activation block, otherwise Q60.
+ *   - fromEra:       '1' with the rolling scope: once v23.1 is active, start the window no
+ *                    earlier than its activation and leave out bans from earlier blocks.
  */
 router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: Response) => {
   let inFlightResolve: ((payload: CachedAnalyticsPayload) => void) | null = null;
@@ -793,8 +798,10 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
       else if (hours <= 168) bucket = 'hour';
       else bucket = 'day';
     }
-    const scope = req.query.scope === 'q60' ? 'q60' : 'rolling';
-    cacheKey = `ban-waves:${scope}:${hours}:${windowMinutes}:${minNodes}:${bucket}`;
+    const scope = req.query.scope === 'q60' || req.query.scope === 'era' ? req.query.scope : 'rolling';
+    const fromEra = scope === 'rolling' && (req.query.fromEra === '1' || req.query.fromEra === 'true');
+    // The era is resolved on a cache miss only; a change of era shows up within the cache TTL.
+    cacheKey = `ban-waves:${scope}:${fromEra ? 'era' : 'all'}:${hours}:${windowMinutes}:${minNodes}:${bucket}`;
     // Capture the bounded fallback before the fresh-cache lookup evicts expiry.
     staleCached = getAnalyticsStaleCache(cacheKey);
     const cached = getAnalyticsCache(cacheKey);
@@ -823,17 +830,24 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
     inFlightRegistered = true;
 
     const rollingSince = new Date(Date.now() - hours * 60 * 60 * 1000);
-    let activatedAt: Date | null = null;
-    if (scope === 'q60') {
+    const eraState = scope === 'era' || fromEra ? await resolvePoseEra() : null;
+    const v231 = eraState?.status === 'active' ? eraState : null;
+    const kind: 'rolling' | 'q60' | 'v231' = scope === 'rolling' ? 'rolling' : v231 ? 'v231' : 'q60';
+    // The era whose first block bounds this view; a plain rolling window has none.
+    let boundary: { era: 'q60' | 'v231'; height: number; activatedAt: Date } | null = null;
+    if (kind === 'q60') {
       const hash = await rpcService.call<string>('getblockhash', [Q60_ACTIVATION_HEIGHT]);
       const header = await rpcService.call<{ time: number }>('getblockheader', [hash]);
       if (!Number.isFinite(header.time) || header.time <= 0) {
         throw new Error('Q60 activation block time unavailable');
       }
-      activatedAt = new Date(header.time * 1000);
+      boundary = { era: 'q60', height: Q60_ACTIVATION_HEIGHT, activatedAt: new Date(header.time * 1000) };
+    } else if (v231) {
+      boundary = { era: 'v231', height: v231.v231Height, activatedAt: v231.activatedAt };
     }
+    const activatedAt = boundary?.activatedAt ?? null;
     const since = activatedAt && activatedAt > rollingSince ? activatedAt : rollingSince;
-    if (scope === 'q60' && String(req.query.bucket ?? 'auto') === 'auto') {
+    if (boundary && String(req.query.bucket ?? 'auto') === 'auto') {
       const effectiveHours = (Date.now() - since.getTime()) / 3_600_000;
       bucket = effectiveHours <= 24 ? '15min' : effectiveHours <= 168 ? 'hour' : 'day';
     }
@@ -857,6 +871,11 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
       return acc;
     }, {});
     const currentPoseBanned = statusCounts.POSE_BANNED ?? 0;
+    // Bans carried over from before v23.1; the live list holds each node's current ban block.
+    const currentPoseBannedBeforeEra = v231 && rpcAvailable
+      ? liveNodes.filter((node) => node.status === 'POSE_BANNED' &&
+        typeof node.poseBanHeight === 'number' && node.poseBanHeight < v231.v231Height).length
+      : null;
     const currentPosePenalty = statusCounts.POSE_PENALTY ?? 0;
     const currentValid = (statusCounts.ENABLED ?? 0) + currentPosePenalty;
     const registeredTotal = liveNodes.length;
@@ -974,9 +993,16 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
     }
 
     poseBanHeightEvents = deduplicateBanEvents(poseBanHeightEvents);
-    const unclassifiedEvents = scope === 'q60'
+    const unclassifiedEvents = kind !== 'rolling'
       ? poseBanHeightEvents.filter((event) => event.poseBanHeight == null).length : 0;
-    if (scope === 'q60') poseBanHeightEvents = selectQ60BanEvents(poseBanHeightEvents);
+    if (kind !== 'rolling' && boundary) {
+      poseBanHeightEvents = selectEraBanEvents(poseBanHeightEvents, boundary.height);
+    } else if (boundary) {
+      // A rolling window inside the v23.1 era: a ban from an earlier block belongs to the archive.
+      const fromHeight = boundary.height;
+      poseBanHeightEvents = poseBanHeightEvents.filter((event) =>
+        event.poseBanHeight == null || event.poseBanHeight >= fromHeight);
+    }
     const trackedNodes = summarizeTrackedBanNodes(poseBanHeightEvents).map((row) => {
       const live = liveByIdentity.get(row.proTxHash || row.nodeId) || liveById.get(row.nodeId);
       return { ...row, currentStatus: live?.status ?? null, currentPenalty: live?.posePenalty ?? null };
@@ -1352,12 +1378,13 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
       data: {
         generatedAt: new Date().toISOString(),
         analysisScope: {
-          kind: scope,
+          kind,
           from: since.toISOString(),
-          activationHeight: Q60_ACTIVATION_HEIGHT,
+          activationHeight: boundary?.height ?? Q60_ACTIVATION_HEIGHT,
           activatedAt: activatedAt?.toISOString() ?? null,
-          historyLimited: Boolean(activatedAt && rollingSince > activatedAt),
+          historyLimited: kind !== 'rolling' && Boolean(activatedAt && rollingSince > activatedAt),
           unclassifiedEvents,
+          ...(boundary ? { era: boundary.era } : {}),
         },
         dataStatus: 'fresh',
         trackedNodes,
@@ -1367,6 +1394,7 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
         bucket,
         rpcAvailable,
         currentPoseBanned,
+        currentPoseBannedBeforeEra,
         currentPosePenalty,
         currentValid,
         registeredTotal,

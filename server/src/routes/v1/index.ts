@@ -15,6 +15,7 @@ import { config } from '../../config';
 import poseChainRoutes from './poseChain.v1.routes';
 import operatorDiagnosisRoutes from './operatorDiagnosis.v1.routes';
 import banAttributionRoutes from './banAttribution.v1.routes';
+import banArchiveRoutes from './banArchive.v1.routes';
 import { resolveRequestIp } from '../../utils/requestIp';
 
 const router = Router();
@@ -33,6 +34,7 @@ const heavyEndpointLimiter = rateLimit({
 
 router.use('/masternodes/health', heavyEndpointLimiter);
 router.use('/masternodes/ban-waves', heavyEndpointLimiter);
+router.use('/masternodes/ban-archive', heavyEndpointLimiter);
 router.use('/masternodes/pose-chain', heavyEndpointLimiter);
 router.use('/masternodes/operator-diagnosis', heavyEndpointLimiter);
 router.use('/masternodes/ban-attribution', heavyEndpointLimiter);
@@ -43,6 +45,7 @@ router.use('/address/:address/rewards', heavyEndpointLimiter);
 router.use('/masternodes', operatorDiagnosisRoutes);
 router.use('/masternodes', banAttributionRoutes);
 router.use('/masternodes', poseChainRoutes);
+router.use('/masternodes', banArchiveRoutes);
 router.use('/masternodes', masternodeV1Routes);
 router.use('/network', networkV1Routes);
 router.use('/rewards', rewardsV1Routes);

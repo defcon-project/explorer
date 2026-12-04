@@ -31,7 +31,8 @@ test('Q60 view separates current counts and repeated identities, includes isolat
   await expect(page.getByText('1 events excluded: ban block unknown')).toBeVisible();
   await expect(page.locator('.bd-node-panel tbody tr')).toHaveCount(2);
   await expect(page.locator('.bd-node-panel tbody')).toContainText('112');
-  expect(requests[0].searchParams.get('scope')).toBe('q60');
+  expect(requests[0].searchParams.get('scope')).toBe('era');
+  await expect(page.locator('#archive')).toContainText('Archive status unavailable');
   await page.screenshot({ path: testInfo.outputPath('ban-detection-q60.png'), fullPage: true });
   await page.getByLabel('Repeated bans only').check();
   await expect(page.locator('.bd-node-panel tbody tr')).toHaveCount(1);
@@ -44,6 +45,7 @@ test('Q60 view separates current counts and repeated identities, includes isolat
   await expect.poll(() => requests.at(-1)?.searchParams.get('minNodes')).toBe('5');
   await page.getByRole('tab', { name: '24h', exact: true }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.get('scope')).toBe('rolling');
+  expect(requests.at(-1)?.searchParams.get('fromEra')).toBe('1');
   await page.screenshot({ path: testInfo.outputPath('ban-detection.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

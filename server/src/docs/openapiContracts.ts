@@ -3,6 +3,7 @@ import {
   activeMasternodeVersionsApiResponseSchema,
   banWaveAnalysisApiResponseSchema,
   banAttributionApiResponseSchema,
+  poseBanArchiveApiResponseSchema,
   poseObservedEventsApiResponseSchema,
   masternodeApiResponseSchema,
   masternodeDistributionApiResponseSchema,
@@ -39,6 +40,7 @@ export type OpenApiContractName =
   | 'MasternodeHealthApiResponse'
   | 'BanWaveAnalysisApiResponse'
   | 'BanAttributionApiResponse'
+  | 'PoseBanArchiveApiResponse'
   | 'PoseObservedEventsApiResponse';
 
 function toOpenApiSchema(schema: unknown): OpenApiSchema {
@@ -65,6 +67,7 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   MasternodeHealthApiResponse: toOpenApiSchema(masternodeHealthApiResponseSchema),
   BanWaveAnalysisApiResponse: toOpenApiSchema(banWaveAnalysisApiResponseSchema),
   BanAttributionApiResponse: toOpenApiSchema(banAttributionApiResponseSchema),
+  PoseBanArchiveApiResponse: toOpenApiSchema(poseBanArchiveApiResponseSchema),
   PoseObservedEventsApiResponse: toOpenApiSchema(poseObservedEventsApiResponseSchema),
 };
 

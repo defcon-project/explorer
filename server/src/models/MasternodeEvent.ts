@@ -70,6 +70,7 @@ masternodeEventSchema.index({ eventType: 1, eventStatus: 1, detectedAt: -1 });
 masternodeEventSchema.index({ proTxHash: 1, poseBanHeight: 1 });
 // Auto-prune events older than 90 days. Historical ban docs are still retained
 // for the same rolling window, but recovery metadata is attached to the original doc.
+// Bans from before v23.1 are copied once into PoseBanArchive, which has no TTL.
 masternodeEventSchema.index({ detectedAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });
 
 export const MasternodeEvent = mongoose.model<MasternodeEventDocument>(

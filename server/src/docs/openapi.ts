@@ -504,7 +504,8 @@ export const openApiDocument: OpenApiDocument = {
         tags: ['V1', 'Masternodes'],
         summary: 'PoSe ban-wave analysis',
         parameters: [
-          { name: 'scope', in: 'query', description: 'q60 selects confirmed ban blocks at or above mainnet height 144888, within the requested retention window.', schema: { type: 'string', enum: ['rolling', 'q60'], default: 'rolling' } },
+          { name: 'scope', in: 'query', description: 'q60 selects confirmed ban blocks at or above mainnet height 144888, within the requested retention window. era selects the current consensus era: v23.1 from its activation block once the node shows it, otherwise Q60.', schema: { type: 'string', enum: ['rolling', 'q60', 'era'], default: 'rolling' } },
+          { name: 'fromEra', in: 'query', description: 'With the rolling scope: once v23.1 is active, the window starts no earlier than its activation and bans from earlier blocks are left out.', schema: { type: 'string', enum: ['1'] } },
           { name: 'hours', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 2160, default: 168 } },
           { name: 'windowMinutes', in: 'query', schema: { type: 'integer', minimum: 5, maximum: 120, default: 30 } },
           { name: 'minNodes', in: 'query', schema: { type: 'integer', minimum: 2, maximum: 50, default: 3 } },
@@ -512,6 +513,36 @@ export const openApiDocument: OpenApiDocument = {
         ],
         responses: {
           200: openApiSuccessResponse('BanWaveAnalysisApiResponse'),
+          500: OpenApiResponses.internalError,
+        },
+      },
+    },
+    '/api/v1/masternodes/ban-archive': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'Era status and the frozen archive of ban events from before v23.1',
+        responses: {
+          200: openApiSuccessResponse('PoseBanArchiveApiResponse'),
+          500: OpenApiResponses.internalError,
+        },
+      },
+    },
+    '/api/v1/masternodes/ban-archive/download': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'Download the frozen archive of ban events from before v23.1',
+        description: 'The file never changes once frozen; its SHA-256 is the ETag and is listed by /api/v1/masternodes/ban-archive.',
+        parameters: [
+          { name: 'format', in: 'query', schema: { type: 'string', enum: ['csv', 'json'], default: 'csv' } },
+        ],
+        responses: {
+          200: {
+            description: 'Archive file (attachment)',
+            content: { 'text/csv': { schema: { type: 'string' } }, 'application/json': { schema: { type: 'object' } } },
+          },
+          304: { description: 'Not modified' },
+          400: OpenApiResponses.badRequest,
+          404: OpenApiResponses.notFound,
           500: OpenApiResponses.internalError,
         },
       },

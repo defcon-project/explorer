@@ -19,6 +19,23 @@ const LEGACY_ADDRESS_FILTER = {
   $gte: ADDRESS_PREFIX,
   $lt: ADDRESS_PREFIX.slice(0, -1) + ADDRESS_PREFIX_NEXT,
 };
+// The rest of the address collection (outputs that pay a bare key or another non-address script),
+// as two string ranges on the address index. A `$not` of the range above gives the query planner
+// no address bounds, and it then reads every match of the other condition instead.
+const NOT_LEGACY_ADDRESS = {
+  $or: [{ address: { $lt: LEGACY_ADDRESS_FILTER.$gte } }, { address: { $gte: LEGACY_ADDRESS_FILTER.$lt } }],
+};
+
+// Counts the D… addresses that match `filter`: every match, less the few that are not D… addresses.
+// Both are index counts. Asking for the address range and the filter together makes MongoDB fetch
+// each matching document, and for "has a balance" that is most of the collection.
+async function countLegacyAddresses(filter: Record<string, unknown>): Promise<number> {
+  const [all, other] = await Promise.all([
+    Address.countDocuments(filter),
+    Address.countDocuments({ ...filter, ...NOT_LEGACY_ADDRESS }),
+  ]);
+  return Math.max(0, all - other);
+}
 
 type MasternodeCountResult =
   | number
@@ -185,37 +202,16 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     const sevenDaysAgo = nowTs - 7 * 86400;
     const thirtyDaysAgo = nowTs - 30 * 86400;
 
-  // Three parallel aggregations replacing 6 sequential/partial-parallel DB round-trips:
-  //  txFacet:    total TX count + 24h TX count
-  //  addrFacet:  total addresses (with balance) + 24h new + 7d new
-  //  blockFacet: 30d TX trend + 24h value transferred
-    const [latestBlock, [txFacet], [addrFacet], [blockFacet]] = await Promise.all([
+    // Recomputed as often as every 30 s, so no count here may read through the transaction or address
+    // collection: the total comes from the collection's own count, the rest from index ranges.
+    // blockFacet: 30d TX trend + 24h value transferred + 24h hourly flow.
+    const [latestBlock, totalTxs, txCount24h, totalAddresses, newAddresses24h, newAddresses7d, [blockFacet]] = await Promise.all([
       Block.findOne({ height: chainTip.height }).lean(),
-      Transaction.aggregate<{
-        total: Array<{ n: number }>;
-        last24h: Array<{ n: number }>;
-      }>([
-        {
-          $facet: {
-            total: [{ $count: 'n' }],
-            last24h: [{ $match: { blocktime: { $gte: oneDayAgo } } }, { $count: 'n' }],
-          },
-        },
-      ]),
-      Address.aggregate<{
-        withBalance: Array<{ n: number }>;
-        new24h: Array<{ n: number }>;
-        new7d: Array<{ n: number }>;
-      }>([
-        { $match: { address: LEGACY_ADDRESS_FILTER } },
-        {
-          $facet: {
-            withBalance: [{ $match: { balanceSat: { $gt: 0 } } }, { $count: 'n' }],
-            new24h: [{ $match: { firstSeen: { $gte: oneDayAgo } } }, { $count: 'n' }],
-            new7d: [{ $match: { firstSeen: { $gte: sevenDaysAgo } } }, { $count: 'n' }],
-          },
-        },
-      ]),
+      Transaction.estimatedDocumentCount(),
+      Transaction.countDocuments({ blocktime: { $gte: oneDayAgo } }),
+      countLegacyAddresses({ balanceSat: { $gt: 0 } }),
+      countLegacyAddresses({ firstSeen: { $gte: oneDayAgo } }),
+      countLegacyAddresses({ firstSeen: { $gte: sevenDaysAgo } }),
       Block.aggregate<{
         trend: Array<{ _id: string; txCount: number; blockCount: number }>;
         value24h: Array<{ totalSat: number }>;
@@ -277,11 +273,6 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
       ]),
     ]);
 
-    const totalTxs = txFacet?.total[0]?.n ?? 0;
-    const txCount24h = txFacet?.last24h[0]?.n ?? 0;
-    const totalAddresses = addrFacet?.withBalance[0]?.n ?? 0;
-    const newAddresses24h = addrFacet?.new24h[0]?.n ?? 0;
-    const newAddresses7d = addrFacet?.new7d[0]?.n ?? 0;
     const txTrendAgg = blockFacet?.trend ?? [];
     const flow24hAgg = blockFacet?.flow24h ?? [];
     const totalValueTransferred24hSat = BigInt(blockFacet?.value24h[0]?.totalSat ?? 0);

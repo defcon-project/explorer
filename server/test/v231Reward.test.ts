@@ -97,6 +97,17 @@ describe('masternode payment from v23.1', () => {
     expect(res.body.data).toEqual({ blockRewardTotal: 10_500, mnReward: 10_000, stakeReward: 500, source: 'derived' });
   });
 
+  it('GET /api/v1/rewards/current follows an activation height the node reports', async () => {
+    // A later release that moves the activation: block 191 232 still mints 10 000 + 500 DFCN.
+    nodeReports({ height: 191_240 });
+    vi.spyOn(Block, 'findOne').mockReturnValue(findOneQuery({ height: 191_232, rewardSat: '1050000000000' }) as never);
+
+    const res = await request(app).get('/api/v1/rewards/current');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ blockRewardTotal: 10_500, mnReward: 10_000, stakeReward: 500, source: 'derived' });
+  });
+
   it('the statistics derive the stake reward from the payment at the block height', () => {
     expect(stakeRewardSatOf(1_050_000_000_000n, 191_231, 191_232)).toBe(50_000_000_000n);
     expect(stakeRewardSatOf(550_000_000_000n, 191_232, 191_232)).toBe(50_000_000_000n);

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as dashboard from '../src/routes/dashboard.routes';
 import { syncService } from '../src/services/sync.service';
 import { rpcService } from '../src/services/rpc.service';
 import { realtimeService } from '../src/services/realtime.service';
@@ -104,6 +105,9 @@ describe.skipIf(!baseUri)('address statistics from live sync and from a rebuild,
     vi.spyOn(realtimeService, 'publishNewTx').mockImplementation(() => undefined);
     vi.spyOn(realtimeService, 'publishSyncStatus').mockImplementation(() => undefined);
     vi.spyOn(telegramService, 'notifyNewBlock').mockImplementation(() => undefined);
+    // Near the tip the sync starts a home page refresh and does not wait for it. Left running, it
+    // would still read the database and log after this file has closed its connection.
+    vi.spyOn(dashboard, 'prewarmDashboardOverviewCache').mockResolvedValue(undefined);
     await Promise.all([Block.deleteMany({}), Transaction.deleteMany({}), Address.deleteMany({}), SyncState.deleteMany({})]);
   });
   afterAll(async () => {

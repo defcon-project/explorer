@@ -77,6 +77,19 @@ describe.skipIf(!baseUri)('stake reward in the statistics around v23.1, with dis
     expect({ blockReward: stats.blockReward, stakingReward: stats.stakingReward }).toEqual({ blockReward: 10_500, stakingReward: 500 });
   });
 
+  it('follows an activation height the node reports even when it differs from the built-in one', async () => {
+    // A later release that moves the activation: block 191 232 still mints 10 000 + 500 DFCN.
+    await storeTip(191_232, V230_REWARD);
+    nodeAt(191_232);
+    vi.spyOn(rpcService, 'getBlockchainInfo').mockResolvedValue({
+      moneysupply: 11_000_000_000, blocks: 191_232, softforks: { v231: { type: 'buried', active: false, height: 191_240 } },
+    });
+
+    const stats = await getStatsData(true);
+
+    expect({ blockReward: stats.blockReward, stakingReward: stats.stakingReward }).toEqual({ blockReward: 10_500, stakingReward: 500 });
+  });
+
   it('splits the node-reported mint by the node height when no block is stored yet', async () => {
     nodeAt(191_232, 5_500);
     // The chain tip lookup finds no stored block at the node's height.

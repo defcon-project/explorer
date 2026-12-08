@@ -48,13 +48,14 @@ test('zero active nodes cannot claim the entire reward pool @smoke', async ({ pa
 
 // The owner asked for the Dev Tools orange on the middle stripe of the calculator's grip. Computed
 // styles do not reach the grip, so the test counts orange pixels in a picture of the slider; the
-// track, the grip's border and its halo are blue or grey.
+// track, the grip's border and its halo are blue or grey. The picture is taken with animations
+// finished, because the page fades in and a half-transparent stripe is not orange.
 test('the calculator slider grip has an orange middle stripe @smoke', async ({ page }) => {
   await stubApi(page, fixture());
   await page.goto('/mining');
   const slider = page.getByRole('slider');
   await expect(slider).toBeEnabled();
-  const picture = (await slider.screenshot()).toString('base64');
+  const picture = (await slider.screenshot({ animations: 'disabled' })).toString('base64');
   const orangePixels = await page.evaluate(async (base64) => {
     const probe = document.createElement('span');
     probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--warning').trim();

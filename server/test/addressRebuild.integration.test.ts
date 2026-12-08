@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as dashboard from '../src/routes/dashboard.routes';
 import richlistRoutes, { invalidateRichlistCache } from '../src/routes/richlist.routes';
 import { syncService } from '../src/services/sync.service';
 import { rpcService } from '../src/services/rpc.service';
@@ -98,6 +99,9 @@ describe.skipIf(!baseUri)('rebuilding the address index while it is being read, 
     vi.spyOn(realtimeService, 'publishNewTx').mockImplementation(() => undefined);
     vi.spyOn(realtimeService, 'publishSyncStatus').mockImplementation(() => undefined);
     vi.spyOn(telegramService, 'notifyNewBlock').mockImplementation(() => undefined);
+    // Near the tip the sync starts a home page refresh and does not wait for it. Left running, it
+    // would still read the database and log after this file has closed its connection.
+    vi.spyOn(dashboard, 'prewarmDashboardOverviewCache').mockResolvedValue(undefined);
     await Promise.all([Block.deleteMany({}), Transaction.deleteMany({}), Address.deleteMany({}), SyncState.deleteMany({})]);
     if (await collectionExists(REBUILD_COLLECTION)) await mongoose.connection.db!.dropCollection(REBUILD_COLLECTION);
     await SyncState.create({ key: 'main', lastSyncedHeight: -1, lastSyncedHash: '', addressIndexVersion: 3, satoshiDataVersion: 3, addressStatsVersion: 1 });

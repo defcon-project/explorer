@@ -120,7 +120,9 @@ test('when the masternode list fails the band says the status is unknown and sti
   await page.goto('/');
 
   const warning = band(page).locator('.state-panel[data-tone="warning"]');
-  await expect(warning).toContainText('Status unavailable right now');
+  // The client asks for the list once more, a second later, before it gives up. On a busy machine
+  // the warning can therefore take longer than the default five seconds to appear.
+  await expect(warning).toContainText('Status unavailable right now', { timeout: 15_000 });
   await expect(warning).toContainText('The masternode list could not be loaded, so the status of your starred masternodes is unknown.');
   await expect(items(page).locator('.badge')).toHaveText(['Status unknown', 'Status unknown']);
   await expect(items(page).locator('.my-mn-service')).toHaveText(['aaaaaa...aaaaa2', 'aaaaaa...aaaaa3']);

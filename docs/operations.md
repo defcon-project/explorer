@@ -154,9 +154,27 @@ A plain `npm run build` in production empties `client/dist` and breaks the runni
 A deploy runs the script that was in the checkout when it started; fast-forwarding does not swap it mid-run. For a release that changes `scripts/ops/`, or after a rollback past such a release, move the checkout first so the new script does the work:
 
 ```bash
-git fetch origin main && git merge --ff-only origin/main
+(umask 022; git fetch origin main && git merge --ff-only origin/main)
 npm run ops:deploy
 ```
+
+The `umask 022` matters when the login umask is `002`: the files Git writes would then be writable by the group, and the backup units refuse to run such scripts (see [Scheduled Backups](#scheduled-backups)). `ops:deploy` sets the umask for its own steps, but it cannot change files that are already there. Afterwards this must print nothing:
+
+```bash
+find scripts .env \( -type l -o -perm /022 \)
+```
+
+### Releases with a one-time step
+
+Some releases do extra work the first time their code starts.
+
+**Address statistics.** The first start of a release that raises the stored `addressStatsVersion` rebuilds the address index once, before it goes on indexing blocks:
+
+- The rebuild writes a second collection, `addresses_rebuild`, and renames it over `addresses` at the end, so the rich list and the address pages keep the old, complete data in the meantime. The app's MongoDB user therefore has to be allowed to create, rename and drop collections in its database (the built-in `readWrite` role is enough), and the disk needs room for a second copy of `addresses` with its indexes.
+- The new collection has the indexes that the model defines. An index that was added to `addresses` by hand is gone afterwards.
+- `/api/health/ready` answers `ok` while the rebuild runs, so `ops:deploy` finishes before the rebuild does, and block indexing waits for it. The journal shows `Address statistics version 0 -> 1: rebuilding the address index once...` at the start and `Address statistics rebuild finished in N s.` at the end; on a host with about 400 000 transactions it took a little over three minutes. Check the site only after that line.
+- If MongoDB refuses the rename or the drop, or the disk fills up, the journal shows `Failed to start sync service` instead. The old address data stays as it was, but the server indexes no new blocks, although the readiness endpoint still says `ok`. Fix the cause and restart the service; that start rebuilds again.
+- After a rollback to a release from before this change, the older code counts transactions per block again while the stored version stays 1, so the next deploy would not rebuild. Set the version back around such a rollback: `db.syncstates.updateOne({ key: 'main' }, { $set: { addressStatsVersion: 0 } })`.
 
 ## Rollback
 
@@ -171,7 +189,7 @@ A rollback follows the deployment steps from `npm ci` onward, including the sepa
 
 While a rollback runs, an untracked `ROLLBACK-IN-PROGRESS` file keeps the worktree dirty. The checkout already holds the target's scripts by then, and those may not know the lock, but their preflight refuses a dirty worktree, so `ops:deploy` cannot start beside the rollback. The file goes when the rollback ends. If Git is set to hide untracked files (`status.showUntrackedFiles=no`), this cannot work, so the rollback stops before changing anything; remove that setting and run it again.
 
-A rollback does not touch MongoDB. Restore a backup only if data was damaged (see [MongoDB Restore](#mongodb-restore)). A rollback to a release from before network noise receipt retention needs one extra database step with the service stopped; see [Network Noise Monitor](network-noise-monitor.md).
+A rollback does not touch MongoDB. Restore a backup only if data was damaged (see [MongoDB Restore](#mongodb-restore)). A rollback past a release with a one-time step can need a step of its own; see [Releases with a one-time step](#releases-with-a-one-time-step). A rollback to a release from before network noise receipt retention needs one extra database step with the service stopped; see [Network Noise Monitor](network-noise-monitor.md).
 
 ## MongoDB Backup
 
@@ -297,6 +315,8 @@ The copy step only counts a backup that has its `.complete` marker and whose fil
 
 To restore from a copy, bring it back to the backup root of the explorer host and run `npm run ops:restore` as usual; the checksums come along.
 
+**Updating an existing installation.** The steps above describe a first install. When a release changes a file under `docs/server-config/`, or one of the installed scripts (`scripts/ops/notify-failure.sh` on the explorer host, `backup-pull.sh` and `lib.sh` on the second host), the installed copies stay as they were until you replace them. Compare each installed unit with its reference file; apart from your path, account and host name they should be the same. Copy the changed ones again with the same adjustments, repeat the `install` line for a changed script, and run `sudo systemctl daemon-reload`. A unit installed before the alerts existed has no `OnFailure=` line; afterwards `systemctl show deftrack-backup.service -p OnFailure` names `deftrack-alert@deftrack-backup.service`.
+
 ### Alerts
 
 When the backup or the restore check fails, systemd starts `deftrack-alert@.service`, which sends a Telegram message with the explorer's own bot: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_ID` from `.env` (see [Configuration](configuration.md)). The message names the unit, the host and the time; the details stay in the journal. The admin account must have started a chat with the bot, or Telegram refuses the message. Without the two keys, the alert unit fails and says why in its own journal.
@@ -306,6 +326,13 @@ The alert runs from the copy in `/usr/local/lib/deftrack`, not from the checkout
 ```bash
 sudo -u admin bash /usr/local/lib/deftrack/notify-failure.sh --env-file /opt/deftrack/.env --dry-run deftrack-backup
 sudo systemctl start deftrack-alert@test.service
+```
+
+That test starts the alert unit directly. To prove the whole path once, let a throwaway unit fail, so that systemd starts the alert through `OnFailure=` as it would for a backup; it sends one message that names `deftrack-alert-probe`:
+
+```bash
+sudo systemd-run --unit=deftrack-alert-probe --property=OnFailure=deftrack-alert@deftrack-alert-probe.service /bin/false
+sudo systemctl reset-failed deftrack-alert-probe.service
 ```
 
 The copy on the second host sends no alert. Its failures, like every other one, leave a failed unit and a journal entry; look at them on a schedule:

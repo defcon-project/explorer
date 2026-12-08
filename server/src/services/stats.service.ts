@@ -1,4 +1,4 @@
-import { COIN, type StatsDataContract } from '@defcon/shared';
+import { COIN, masternodePaymentAt, type StatsDataContract } from '@defcon/shared';
 import { Address } from '../models/Address';
 import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
@@ -7,6 +7,7 @@ import { countStakersSince } from './blockRoles.service';
 import { getChainTip } from './chainTip.service';
 import { fetchRawMasternodes } from './masternode.service';
 import { rpcService } from './rpc.service';
+import { resolveV231ActivationHeight } from './v231Activation.service';
 import { coinToSat, satToBigInt, satToCoin } from '../utils/amounts';
 import { logger } from '../utils/logger';
 
@@ -189,6 +190,15 @@ let cached: { atMs: number; data: StatsData; generation: number } | null = null;
 let inFlight: Promise<StatsData> | null = null;
 let inFlightGeneration = 0;
 const STATS_TTL_MS = Math.max(30_000, Math.max(0, config.cache.ttlSeconds) * 3000);
+
+/**
+ * The stake part of a block reward: what the block minted above the masternode payment at its
+ * height (5 000 DFCN from v23.1, 10 000 before); 0 when it minted no more than that.
+ */
+export function stakeRewardSatOf(blockRewardSat: bigint, height: number, v231Height: number): bigint {
+  const masternodeSat = coinToSat(masternodePaymentAt(height, v231Height));
+  return blockRewardSat > masternodeSat ? blockRewardSat - masternodeSat : 0n;
+}
 
 export function markStatsStale(): void {
   generation += 1;
@@ -407,11 +417,10 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     const effectiveBlockRewardSat = latestRewardSat > 0n ? latestRewardSat : mintSat;
     const effectiveBlockReward = satToCoin(effectiveBlockRewardSat);
 
-    if (stakingRewardSat <= 0n && effectiveBlockRewardSat > 0n && COIN.INITIAL_REWARD > 0) {
-      const assumedBaseSat = coinToSat(COIN.INITIAL_REWARD);
-      if (effectiveBlockRewardSat > assumedBaseSat) {
-        stakingRewardSat = effectiveBlockRewardSat - assumedBaseSat;
-      }
+    if (stakingRewardSat <= 0n && effectiveBlockRewardSat > 0n) {
+      // The reward belongs to the newest stored block, or to the node's tip when it comes from `mint`.
+      const rewardHeight = latestRewardSat > 0n && latestBlock ? latestBlock.height : height;
+      stakingRewardSat = stakeRewardSatOf(effectiveBlockRewardSat, rewardHeight, await resolveV231ActivationHeight());
     }
 
     // Avg block time from 7-day window (smooths short-term spikes; fallback to constant)

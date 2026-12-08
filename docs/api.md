@@ -90,6 +90,18 @@ Versioned namespace:
 - `/api/v1/network-noise/summary` (public) and `/api/v1/network-noise/ingest` (per-node bearer token)
 - `/api/v1/migration/*`
 
+### Masternode and stake parts of the block reward
+
+`/api/v1/blocks/latest` (`rewardSplit`), `/api/v1/rewards/current` and the stake reward in
+`/api/stats` split what a block minted into the masternode payment and the stake reward. The
+masternode payment follows DeFCoN Core's rule for the block's height: 10 000 DFCN before the v23.1
+activation and 5 000 DFCN from it; the rest is the stake reward (500 DFCN). As for the PoSe era
+above, the activation height comes from the daemon (`getblockchaininfo.softforks.v231.height`,
+checked again once a minute), so a release that moves it needs no explorer change. While the daemon
+does not report it, the last reported height stays in use, and before the first report the height
+built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays the payment before
+v23.1.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`

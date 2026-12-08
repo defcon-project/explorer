@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { COIN } from '@defcon/shared';
+import { masternodePaymentAt } from '@defcon/shared';
 import { Block } from '../../models/Block';
 import { config } from '../../config';
 import { withCachePolicy } from '../../middleware/cachePolicy';
+import { resolveV231ActivationHeight } from '../../services/v231Activation.service';
 import { satToCoin, type SatLike } from '../../utils/amounts';
 import { sendInternalError } from '../../utils/validation';
 
@@ -47,18 +48,18 @@ router.get('/current', withCachePolicy('short'), async (_req: Request, res: Resp
     }
 
     const fetchPromise = (async (): Promise<CurrentRewardsPayload> => {
-      const latestBlock = await Block.findOne()
-        .sort({ height: -1 })
-        .select({ rewardSat: 1 })
-        .lean<{ rewardSat?: SatLike }>();
+      const [latestBlock, v231Height] = await Promise.all([
+        Block.findOne().sort({ height: -1 }).select({ height: 1, rewardSat: 1 }).lean<{ height?: number; rewardSat?: SatLike }>(),
+        resolveV231ActivationHeight(),
+      ]);
 
       const blockRewardTotal = satToCoin(latestBlock?.rewardSat);
 
       let mnReward: number | null = null;
       let stakeReward: number | null = null;
 
-      if (blockRewardTotal > 0) {
-        const baseMasternodeReward = COIN.INITIAL_REWARD;
+      if (blockRewardTotal > 0 && typeof latestBlock?.height === 'number') {
+        const baseMasternodeReward = masternodePaymentAt(latestBlock.height, v231Height);
         mnReward = Math.min(blockRewardTotal, baseMasternodeReward);
         stakeReward = Math.max(0, blockRewardTotal - mnReward);
       }

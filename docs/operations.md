@@ -164,6 +164,8 @@ The `umask 022` matters when the login umask is `002`: the files Git writes woul
 find scripts .env \( -type l -o -perm /022 \)
 ```
 
+That covers the part of the backup units' guard that a manual `git merge` can break: a script or `.env` that the group or others may write, or that is a symbolic link. The units also check who owns those files and the checkout directory itself; starting a backup by hand runs the whole guard (see [Scheduled Backups](#scheduled-backups)).
+
 ### Releases with a one-time step
 
 Some releases do extra work the first time their code starts.
@@ -174,7 +176,7 @@ Some releases do extra work the first time their code starts.
 - The new collection has the indexes that the model defines. An index that was added to `addresses` by hand is gone afterwards.
 - `/api/health/ready` answers `ok` while the rebuild runs, so `ops:deploy` finishes before the rebuild does, and block indexing waits for it. The journal shows `Address statistics version 0 -> 1: rebuilding the address index once...` at the start and `Address statistics rebuild finished in N s.` at the end; on a host with about 400 000 transactions it took a little over three minutes. Check the site only after that line.
 - If MongoDB refuses the rename or the drop, or the disk fills up, the journal shows `Failed to start sync service` instead. The old address data stays as it was, but the server indexes no new blocks, although the readiness endpoint still says `ok`. Fix the cause and restart the service; that start rebuilds again.
-- After a rollback to a release from before this change, the older code counts transactions per block again while the stored version stays 1, so the next deploy would not rebuild. Set the version back around such a rollback: `db.syncstates.updateOne({ key: 'main' }, { $set: { addressStatsVersion: 0 } })`.
+- A release older than the one that introduced `addressStatsVersion` neither reads nor changes it. After a rollback to such a release, the older code counts transactions per block again while the stored version stays 1, so the next deploy would not rebuild. Set the version back at any time before that next deploy, with the service running or stopped: `db.syncstates.updateOne({ key: 'main' }, { $set: { addressStatsVersion: 0 } })`.
 
 ## Rollback
 
@@ -332,6 +334,11 @@ That test starts the alert unit directly. To prove the whole path once, let a th
 
 ```bash
 sudo systemd-run --unit=deftrack-alert-probe --property=OnFailure=deftrack-alert@deftrack-alert-probe.service /bin/false
+```
+
+Once the message has arrived, clear the failed probe unit, so that the same name can be used for the next test:
+
+```bash
 sudo systemctl reset-failed deftrack-alert-probe.service
 ```
 

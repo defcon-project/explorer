@@ -100,7 +100,8 @@ above, the activation height comes from the daemon (`getblockchaininfo.softforks
 checked again once a minute), so a release that moves it needs no explorer change. While the daemon
 does not report it, the last reported height stays in use, and before the first report the height
 built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays the payment before
-v23.1.
+v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
+reward to report (`blockReward` is 0), they show no payment and no income estimate.
 
 ## Realtime WebSocket
 

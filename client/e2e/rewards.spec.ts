@@ -1,5 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { stubApi } from './apiStub';
+
+/** The value of one labelled row in the page's detail cards. */
+function detailRow(page: Page, label: string) {
+  return page.locator('.detail-row').filter({ has: page.locator('.detail-label', { hasText: label }) }).locator('.detail-value');
+}
 
 function fixture(nodes = 100, price = true) {
   return {
@@ -108,16 +113,62 @@ for (const side of [
       '/api/coin': { success: true, data: { INITIAL_REWARD: 10_000, MASTERNODE_COLLATERAL: 1000, BLOCK_TIME_SECONDS: 150 } },
     });
     await page.goto('/mining');
-    const row = (label: string) => page.locator('.detail-row').filter({ has: page.locator('.detail-label', { hasText: label }) }).locator('.detail-value');
-    await expect(row('MN Reward / Block')).toHaveText(side.payment);
-    await expect(row('Staking Bonus / Block')).toHaveText('500 DFCN');
+    await expect(detailRow(page, 'MN Reward / Block')).toHaveText(side.payment);
+    await expect(detailRow(page, 'Staking Bonus / Block')).toHaveText('500 DFCN');
     await expect(page.locator('.mn-reward-rhythm')).toContainText(`Per reward${side.payment}`);
   });
 }
+
+// The masternode payment changes with the chain's rules, so the page takes it only from the server's
+// split of the newest block. The coin constant is the payment before v23.1, twice the chain's from
+// block 191 232, and must not stand in when the server has no block reward or no split to give.
+for (const gap of [
+  { name: 'no block reward', rewards: { blockReward: 0, stakingReward: 0 }, blockReward: 'N/A' },
+  { name: 'a block reward without its split', rewards: { blockReward: 10_500 }, blockReward: '10,500 DFCN' },
+  { name: 'a block reward with a negative stake part', rewards: { blockReward: 10_500, stakingReward: -500 }, blockReward: '10,500 DFCN' },
+]) {
+  test(`with ${gap.name} from the server the masternode figures show N/A, not the coin constant @smoke`, async ({ page }) => {
+    await stubApi(page, {
+      ...fixture(),
+      '/api/stats': { success: true, data: { ...gap.rewards, avgBlockTime: 150, masternodes: 100, supply: { circulating: 1000000 } } },
+      '/api/coin': { success: true, data: { INITIAL_REWARD: 10_000, MASTERNODE_COLLATERAL: 1000, BLOCK_TIME_SECONDS: 150 } },
+    });
+    await page.goto('/mining');
+    // The figures that do not depend on the reward are there, so the page has its data.
+    await expect(detailRow(page, 'Masternodes (Online)')).toHaveText('100');
+    await expect(detailRow(page, 'AVG Reward Frequency')).toHaveText('Every 4h 10m');
+    await expect(page.locator('.rewards-kpi--reward .stat-value')).toHaveText(gap.blockReward);
+    await expect(detailRow(page, 'MN Reward / Block')).toHaveText('N/A');
+    await expect(detailRow(page, 'Staking Bonus / Block')).toHaveText('N/A');
+    await expect(detailRow(page, 'ROI (annual)')).toHaveText('N/A');
+    await expect(detailRow(page, 'Payback Period')).toHaveText('N/A');
+    await expect(page.locator('.rewards-income-card--monthly .stat-value')).toHaveText('N/A');
+    await expect(page.locator('.mn-reward-rhythm')).toContainText('Per rewardN/A');
+  });
+}
+
+// A stake part of 0 is the server's statement that the block minted no more than the masternode
+// payment, not a missing value: the whole block reward is then the masternode's.
+// 5,000 DFCN × 576 blocks a day ÷ 100 nodes = 28,800 DFCN a day: 864,000 in 30 days, and
+// 10,512,000 a year on a collateral of 1,000 DFCN = 1051200.00%.
+test('a block with no stake part pays its whole reward to the masternode @smoke', async ({ page }) => {
+  await stubApi(page, {
+    ...fixture(),
+    '/api/stats': { success: true, data: { blockReward: 5_000, stakingReward: 0, avgBlockTime: 150, masternodes: 100, supply: { circulating: 1000000 } } },
+    '/api/coin': { success: true, data: { INITIAL_REWARD: 10_000, MASTERNODE_COLLATERAL: 1000, BLOCK_TIME_SECONDS: 150 } },
+  });
+  await page.goto('/mining');
+  await expect(page.locator('.rewards-kpi--reward .stat-value')).toHaveText('5,000 DFCN');
+  await expect(detailRow(page, 'MN Reward / Block')).toHaveText('5,000.00 DFCN');
+  await expect(detailRow(page, 'Staking Bonus / Block')).toHaveText('0 DFCN');
+  await expect(detailRow(page, 'ROI (annual)')).toContainText('1051200.00%');
+  await expect(page.locator('.rewards-income-card--monthly .stat-value')).toHaveText('864,000.00 DFCN');
+});
 
 test('missing network data shows no numeric reward projection @smoke', async ({ page }) => {
   await stubApi(page);
   await page.goto('/mining');
   await expect(page.locator('.mn-income-baseline')).toContainText('Active network count unavailable');
   await expect(page.locator('.rewards-income-card--monthly .stat-value')).not.toContainText('DFCN');
+  await expect(page.locator('.rewards-kpi--reward .stat-value')).toHaveText('N/A');
 });

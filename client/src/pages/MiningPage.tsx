@@ -182,7 +182,9 @@ export default function MiningPage() {
           <div className="stat-value">
             {loading
               ? '...'
-              : `${formatNumber(totalBlockReward)} DFCN`}
+              : totalBlockReward > 0
+                ? `${formatNumber(totalBlockReward)} DFCN`
+                : 'N/A'}
           </div>
         </div>
         <div className="stat-card rewards-kpi rewards-kpi--blocktime">
@@ -344,13 +346,21 @@ export default function MiningPage() {
             <div className="detail-row">
               <div className="detail-label">MN Reward / Block</div>
               <div className="detail-value">
-                {ready ? `${formatNumber(mnRewardPerBlock, 2)} DFCN` : '...'}
+                {ready
+                  ? mnRewardPerBlock > 0
+                    ? `${formatNumber(mnRewardPerBlock, 2)} DFCN`
+                    : 'N/A'
+                  : '...'}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Staking Bonus / Block</div>
               <div className="detail-value">
-                {ready ? `${formatNumber(effectiveStakingReward)} DFCN` : '...'}
+                {ready
+                  ? mnRewardPerBlock > 0
+                    ? `${formatNumber(effectiveStakingReward)} DFCN`
+                    : 'N/A'
+                  : '...'}
               </div>
             </div>
             <div className="detail-row">

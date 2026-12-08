@@ -160,6 +160,14 @@ test('a figure the API does not give shows N/A, and zero transactions is still a
   await expectMetric(page, 'Transactions (24h)', '0');
 });
 
+test('without a block reward from the server the ROI shows N/A, not a figure from the coin constant @smoke', async ({ page }) => {
+  // With the coin constant as the masternode payment (10,000 DFCN) this would read 1825.00%.
+  await stubApi(page, api({ ...STATS, blockReward: 0, stakingReward: 0 }));
+  await page.goto('/');
+  await expectMetric(page, 'Collateral locked', '1.0%');
+  await expectMetric(page, 'Masternode ROI', 'N/A');
+});
+
 test('when the dashboard data fails every figure shows N/A @smoke', async ({ page }) => {
   await stubApi(page);
   await page.goto('/');

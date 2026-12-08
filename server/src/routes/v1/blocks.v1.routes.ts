@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { COIN } from '@defcon/shared';
+import { masternodePaymentAt } from '@defcon/shared';
 import { Block } from '../../models/Block';
 import { config } from '../../config';
 import { withCachePolicy } from '../../middleware/cachePolicy';
+import { resolveV231ActivationHeight } from '../../services/v231Activation.service';
 import { normalizeBlockAmounts, satToCoin, type SatLike } from '../../utils/amounts';
 import {
   firstValidationIssueMessage,
@@ -40,10 +41,12 @@ function round8(value: number): number {
 }
 
 function addRewardSplit<T extends Record<string, unknown>>(
-  block: T
+  block: T,
+  v231Height: number
 ): T & { rewardSplit: Record<string, number> } {
   const reward = satToCoin(block.rewardSat as SatLike);
-  const mn = Math.min(reward, COIN.INITIAL_REWARD);
+  // The masternode payment at the block's own height (5 000 DFCN from v23.1); the rest is the stake.
+  const mn = Math.min(reward, masternodePaymentAt(block.height as number, v231Height));
   const stake = Math.max(0, reward - mn);
 
   return {
@@ -115,13 +118,12 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
     }
 
     const fetchPromise = (async () => {
-      const blocks = await Block.find()
-        .sort({ height: -1 })
-        .limit(count)
-        .select(BLOCK_PROJECTION)
-        .lean();
+      const [blocks, v231Height] = await Promise.all([
+        Block.find().sort({ height: -1 }).limit(count).select(BLOCK_PROJECTION).lean(),
+        resolveV231ActivationHeight(),
+      ]);
 
-      const data = blocks.map((block) => addRewardSplit(normalizeBlockAmounts(block)));
+      const data = blocks.map((block) => addRewardSplit(normalizeBlockAmounts(block), v231Height));
       const payload: V1LatestBlocksPayload = {
         success: true,
         data,

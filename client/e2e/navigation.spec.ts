@@ -55,21 +55,21 @@ test('desktop primary and dropdown navigation preserve their routes @smoke', asy
   await expect(page.getByRole('heading', { name: 'Latest DEFCON Transactions' })).toBeVisible();
 
   await primaryNavigation.getByRole('button', { name: 'Dev Tools', exact: true }).click();
-  await primaryNavigation.getByRole('menuitem', { name: 'Node Inventory', exact: true }).click();
-  await expect(page).toHaveURL(/\/devtools\/node-inventory$/);
-  await expect(page.getByRole('heading', { name: 'Node Version & Chain Inventory' })).toBeVisible();
+  await primaryNavigation.getByRole('menuitem', { name: 'Nodes', exact: true }).click();
+  await expect(page).toHaveURL(/\/chain-health$/);
+  await expect(page.getByRole('heading', { name: 'Nodes', exact: true, level: 1 })).toBeVisible();
 });
 
-// The menu groups the masternode pages together and leaves Dev Tools to developer pages. Blocks,
-// Mempool and Bubblemaps stay out of the menu.
+// The menu groups the masternode pages together and puts the node pages under Dev Tools, so
+// Network is a plain link. Blocks, Mempool, Bubblemaps and Node Inventory stay out of the menu.
 const MENU = [
   { label: 'Dashboard', items: [] },
   { label: 'Explorer', items: ['Transactions', 'Rich List'] },
   { label: 'Masternodes', items: ['Masternode List', 'PoSe Watch', 'Rewards'] },
-  { label: 'Network', items: ['Overview', 'Nodes'] },
+  { label: 'Network', items: [] },
   { label: 'API', items: [] },
   { label: 'About', items: [] },
-  { label: 'Dev Tools', items: ['Node Inventory', 'Network Noise Monitor', 'PoSe Penalty Watch'] },
+  { label: 'Dev Tools', items: ['Nodes', 'Network Noise Monitor', 'PoSe Penalty Watch'] },
 ];
 
 test('desktop menu groups the masternode pages under Masternodes @smoke', async ({ page }, testInfo) => {
@@ -103,36 +103,48 @@ test('desktop menu groups the masternode pages under Masternodes @smoke', async 
     await expect(primaryNavigation.getByRole('button', { name: 'Dev Tools', exact: true })).not.toHaveClass(/\bactive\b/);
   }
 
-  // Both network pages mark only Network as the current section.
-  for (const [item, url, heading] of [
-    ['Overview', /\/network$/, 'Network'],
-    ['Nodes', /\/chain-health$/, 'Nodes'],
+  // The network overview marks Network; the node pages, and Node Inventory without a menu entry,
+  // mark Dev Tools.
+  const currentSection = primaryNavigation.locator(':scope > a.active, :scope > .header-nav-dropdown > button.active');
+  await primaryNavigation.getByRole('link', { name: 'Network', exact: true }).click();
+  await expect(page).toHaveURL(/\/network$/);
+  await expect(page.getByRole('heading', { name: 'Network', exact: true, level: 1 })).toBeVisible();
+  await expect(currentSection).toHaveText(['Network']);
+
+  await primaryNavigation.getByRole('button', { name: 'Dev Tools', exact: true }).click();
+  await primaryNavigation.getByRole('menuitem', { name: 'Nodes', exact: true }).click();
+  await expect(page).toHaveURL(/\/chain-health$/);
+  await expect(page.getByRole('heading', { name: 'Nodes', exact: true, level: 1 })).toBeVisible();
+  await expect(currentSection).toHaveText(['Dev Tools']);
+
+  for (const [path, url, heading] of [
+    ['/crawler', /\/chain-health$/, 'Nodes'],
+    ['/devtools/node-inventory', /\/devtools\/node-inventory$/, 'Node Version & Chain Inventory'],
   ] as const) {
-    await primaryNavigation.getByRole('button', { name: 'Network', exact: true }).click();
-    await primaryNavigation.getByRole('menuitem', { name: item, exact: true }).click();
+    await page.goto(path);
     await expect(page).toHaveURL(url);
-    await expect(page.getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible();
-    await expect(primaryNavigation.locator(':scope > a.active, :scope > .header-nav-dropdown > button.active'))
-      .toHaveText(['Network']);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(currentSection).toHaveText(['Dev Tools']);
   }
 });
 
-test('hovering Node Inventory in the desktop menu starts loading its page @smoke', async ({ page }, testInfo) => {
+test('hovering Network Noise Monitor in the desktop menu starts loading its page @smoke', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Hover preloading only exists on desktop.');
   let requested = 0;
   page.on('request', (request) => {
-    if (/\/assets\/NodeInventoryPage-[^/]*\.js$/.test(request.url())) requested += 1;
+    if (/\/assets\/NetworkNoisePage-[^/]*\.js$/.test(request.url())) requested += 1;
   });
 
   await page.goto('/about');
   await expect(page.getByRole('heading', { name: 'About DeFCoN' })).toBeVisible();
   const primaryNavigation = page.getByRole('navigation', { name: 'Primary navigation' });
   await primaryNavigation.getByRole('button', { name: 'Dev Tools', exact: true }).click();
-  const nodeInventory = primaryNavigation.getByRole('menuitem', { name: 'Node Inventory', exact: true });
-  await expect(nodeInventory).toBeVisible();
+  const networkNoise = primaryNavigation.getByRole('menuitem', { name: 'Network Noise Monitor', exact: true });
+  await expect(networkNoise).toBeVisible();
+  await expect(primaryNavigation.getByRole('menuitem', { name: 'Node Inventory', exact: true })).toHaveCount(0);
   expect(requested).toBe(0);
 
-  await nodeInventory.hover();
+  await networkNoise.hover();
   await expect.poll(() => requested).toBeGreaterThan(0);
 });
 

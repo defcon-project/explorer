@@ -24,15 +24,18 @@ const DEV_TOOLS_NAV_ITEM: HeaderNavItem = {
   icon: HiOutlineWrenchScrewdriver,
   tone: 'devtools',
   placement: 'end',
+  // Node Inventory has no menu entry, but its page still counts as Dev Tools.
   aliases: [
     '/provider-tags',
     '/devtools/provider-tags',
     '/devtools/pose-penalty',
     '/devtools/node-inventory',
     '/devtools/network-noise',
+    '/chain-health',
+    '/crawler',
   ],
   children: [
-    { path: '/devtools/node-inventory', label: 'Node Inventory' },
+    { path: '/chain-health', label: 'Nodes' },
     { path: '/devtools/network-noise', label: 'Network Noise Monitor' },
     { path: '/devtools/pose-penalty', label: 'PoSe Penalty Watch' },
   ],
@@ -61,16 +64,7 @@ const NAV_ITEMS: HeaderNavItem[] = [
       { path: '/mining', label: 'Rewards' },
     ],
   },
-  {
-    path: '/network',
-    label: 'Network',
-    icon: HiOutlineGlobeAlt,
-    aliases: ['/chain-health', '/crawler'],
-    children: [
-      { path: '/network', label: 'Overview' },
-      { path: '/chain-health', label: 'Nodes' },
-    ],
-  },
+  { path: '/network', label: 'Network', icon: HiOutlineGlobeAlt },
   { path: '/api', label: 'API', icon: HiOutlineCodeBracket },
   { path: '/about', label: 'About', icon: HiOutlineInformationCircle },
   DEV_TOOLS_NAV_ITEM,

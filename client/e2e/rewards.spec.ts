@@ -46,6 +46,40 @@ test('zero active nodes cannot claim the entire reward pool @smoke', async ({ pa
   await expect(page.getByRole('slider')).toBeDisabled();
 });
 
+// The owner asked for the Dev Tools orange on the middle stripe of the calculator's grip. Computed
+// styles do not reach the grip, so the test counts orange pixels in a picture of the slider; the
+// track, the grip's border and its halo are blue or grey.
+test('the calculator slider grip has an orange middle stripe @smoke', async ({ page }) => {
+  await stubApi(page, fixture());
+  await page.goto('/mining');
+  const slider = page.getByRole('slider');
+  await expect(slider).toBeEnabled();
+  const picture = (await slider.screenshot()).toString('base64');
+  const orangePixels = await page.evaluate(async (base64) => {
+    const probe = document.createElement('span');
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--warning').trim();
+    document.body.append(probe);
+    const [red, green, blue] = (getComputedStyle(probe).color.match(/\d+/g) ?? []).map(Number);
+    probe.remove();
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('No 2D canvas context.');
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      if (Math.abs(data[index] - red) <= 12 && Math.abs(data[index + 1] - green) <= 12 && Math.abs(data[index + 2] - blue) <= 12) count += 1;
+    }
+    return count;
+  }, picture);
+  expect(orangePixels).toBeGreaterThan(0);
+});
+
 test('existing node selection cannot exceed current active membership @smoke', async ({ page }) => {
   await stubApi(page, fixture(2));
   await page.goto('/mining');

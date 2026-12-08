@@ -67,6 +67,14 @@
       "safety": "Only reads from the source, accepts only exact backup names, moves a copy into place after its checksums pass, keeps copies private, fetches a bounded number per run, removes old copies by count so they stay when the source stops, and fails when the newest copy is too old."
     },
     {
+      "path": "scripts/ci/audit-check.mjs",
+      "status": "supported",
+      "owner": "DeFTrack maintainers",
+      "purpose": "Weekly dependency audit: fail on a high or critical advisory in the production dependencies that .github/audit-allowlist.json does not list with a reason and a date.",
+      "invocation": "node scripts/ci/audit-check.mjs (run by .github/workflows/audit.yml)",
+      "safety": "Read-only: runs npm audit against the lockfile, installs nothing and changes no file."
+    },
+    {
       "path": "scripts/perf/api-benchmark.mjs",
       "status": "supported",
       "owner": "DeFTrack maintainers",

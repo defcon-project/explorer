@@ -49,6 +49,10 @@ jobs:
       - name: Build MCP server
         run: npm run build -w deftrack-mcp
 
+      # Playwright only transpiles the browser tests, and the client build does not include them.
+      - name: Type-check browser tests
+        run: npm run typecheck:e2e -w @defcon/client
+
       - name: Test
         env:
           TEST_POSE_MONGO_URI: mongodb://127.0.0.1:27017/deftrack_pose_test_c1

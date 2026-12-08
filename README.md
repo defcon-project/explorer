@@ -72,6 +72,7 @@ Every setting, and what production additionally requires, is described in
 npm run lint
 npm run ops:validate
 npm run build
+npm run typecheck:e2e -w @defcon/client  # type check of the browser tests (after the build)
 npm run test:ci                          # server tests with coverage
 npm run test:e2e:smoke -w @defcon/client # browser smoke tests (needs: npx playwright install chromium)
 ```

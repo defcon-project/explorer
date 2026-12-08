@@ -1,0 +1,9 @@
+{
+  // Type check of the browser tests: npm run typecheck:e2e. The tests run in Node and a current
+  // Chromium, so they may use newer language features than the client code, which targets ES2020.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["e2e", "playwright.config.ts"]
+}

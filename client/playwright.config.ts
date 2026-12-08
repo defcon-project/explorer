@@ -12,6 +12,11 @@ export default defineConfig({
     baseURL: previewUrl,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    // The tests stay off the internet: no host but this machine resolves. The page loads Google
+    // Analytics, and a test run must not send hits to the live property or wait for a third party.
+    launchOptions: {
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
+    },
   },
   projects: [
     {

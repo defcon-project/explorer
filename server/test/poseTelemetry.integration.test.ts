@@ -1073,6 +1073,16 @@ describe.skipIf(!uri)('PoSe telemetry with disposable MongoDB', () => {
     expect((await NetworkNoiseNodeState.findOne().lean())?.lastSequence).toBe(12);
   });
 
+  it('keeps an event dated inside the clock-skew allowance out of the timeline until its time has come', async () => {
+    const now = Date.now();
+    // Two seconds ahead is inside the allowance, so the row is stored with a verified time.
+    await poseTelemetryService.ingest(payload({ poseEvents: [poseEvent({ eventAt: new Date(now + 2000).toISOString() })] }));
+    expect(await PoseObservation.countDocuments({ timeVerified: true })).toBe(1);
+    expect((await poseTelemetryService.getEvents(query())).total).toBe(0);
+    vi.setSystemTime(now + 2001);
+    expect((await poseTelemetryService.getEvents(query())).total).toBe(1);
+  });
+
   it('queries by event time, excludes future/expired records and keeps TTL independent', async () => {
     const first = payload();
     await poseTelemetryService.ingest(first);

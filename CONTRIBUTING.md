@@ -61,6 +61,7 @@ npm run lint
 npm run ops:validate
 npm run build
 npm run build -w deftrack-mcp
+npm run typecheck:e2e -w @defcon/client
 npm run test:ci
 npx playwright install chromium   # once
 npm run test:e2e:smoke -w @defcon/client

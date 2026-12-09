@@ -283,9 +283,14 @@ export interface MarketHistoryPoint {
 }
 
 export interface MarketHistoryView {
+  /** True when `points` is not empty; `status` says why it is empty. */
   available: boolean;
+  /** `empty`: the source answered, no points in the period. `unavailable`: the source could not be read. */
+  status: 'ok' | 'empty' | 'unavailable';
   source: string | null;
   days: number | null;
+  /** True when the period holds older points than the ones returned. */
+  truncated: boolean;
   points: MarketHistoryPoint[];
 }
 

@@ -25,6 +25,7 @@ describe('docs routes', () => {
     const contractPaths = [
       ['/api/stats', 'StatsApiResponse'],
       ['/api/search', 'SearchApiResponse'],
+      ['/api/market/history', 'MarketHistoryApiResponse'],
       ['/api/masternodes', 'MasternodeApiResponse'],
       ['/api/masternodes/summary', 'MasternodeSummaryApiResponse'],
       ['/api/masternodes/distribution', 'MasternodeDistributionApiResponse'],
@@ -53,6 +54,14 @@ describe('docs routes', () => {
       minimum: 0,
     });
     expect(res.body.components.schemas.SearchApiResponse.properties.data.anyOf).toHaveLength(3);
+    expect(res.body.components.schemas.MarketHistoryApiResponse.properties.data.properties.status.enum).toEqual([
+      'ok',
+      'empty',
+      'unavailable',
+    ]);
+    expect(res.body.components.schemas.MarketHistoryApiResponse.properties.data.required).toEqual(
+      expect.arrayContaining(['available', 'status', 'source', 'days', 'truncated', 'points'])
+    );
     expect(res.body.components.schemas.NodeInventoryApiResponse.properties.data.properties.nodes.type).toBe('array');
     expect(res.body.components.schemas.BanWaveAnalysisApiResponse.properties.data.properties.timeline.type).toBe('array');
   });

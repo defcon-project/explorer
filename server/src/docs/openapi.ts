@@ -349,10 +349,15 @@ export const openApiDocument: OpenApiDocument = {
     '/api/market/history': {
       get: {
         tags: ['Market'],
-        summary: 'Historical market chart data',
+        summary: 'Price history of the last days',
+        description:
+          'With an exchange as the price source, one point per trade of the period, oldest first. ' +
+          '`status` tells an empty period (`empty`: the source answered, nobody traded) from a source ' +
+          'that could not be read (`unavailable`: nothing is known about the period). `truncated` is true ' +
+          'when the period holds older trades than the ones returned; asking again loads more of them.',
         parameters: [{ $ref: '#/components/parameters/MarketDays' }],
         responses: {
-          200: OpenApiResponses.ok,
+          200: openApiSuccessResponse('MarketHistoryApiResponse'),
           400: OpenApiResponses.badRequest,
         },
       },

@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
+import type { MarketHistoryApiResponse } from '@defcon/shared/dist/contracts';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { loadQutradeTrades } from '../services/qutradeTrades.service';
 import { logger } from '../utils/logger';
 import {
   firstValidationIssueMessage,
@@ -35,19 +37,8 @@ type MarketSnapshotPayload = {
   };
 };
 
-type MarketHistoryPayload = {
-  success: true;
-  data: {
-    available: boolean;
-    source: MarketSource | null;
-    days: number | null;
-    points: Array<{
-      timestamp: number;
-      priceUsd: number;
-      volumeUsd: number | null;
-    }>;
-  };
-};
+type MarketHistoryPayload = MarketHistoryApiResponse;
+type MarketHistoryPoint = MarketHistoryPayload['data']['points'][number];
 
 type QutradeTicker = {
   pair?: string;
@@ -64,14 +55,6 @@ type QutradeTicker = {
   updated?: number | string;
   open?: number | string;
   pct_change?: number | string;
-};
-
-type QutradeTrade = {
-  timestamp?: number | string;
-  price?: number | string;
-  rate?: number | string;
-  amount?: number | string;
-  total?: number | string;
 };
 
 let snapshotCache: { atMs: number; key: string; payload: MarketSnapshotPayload } | null = null;
@@ -143,9 +126,31 @@ function historyUnavailable(source: MarketSource | null, days: number | null): M
     success: true,
     data: {
       available: false,
+      status: 'unavailable',
       source,
       days,
+      truncated: false,
       points: [],
+    },
+  };
+}
+
+function historyAnswer(
+  source: MarketSource,
+  days: number,
+  points: MarketHistoryPoint[],
+  truncated: boolean
+): MarketHistoryPayload {
+  return {
+    success: true,
+    data: {
+      available: points.length > 0,
+      // The source answered: no points means nothing happened in the period.
+      status: points.length > 0 ? 'ok' : 'empty',
+      source,
+      days,
+      truncated,
+      points,
     },
   };
 }
@@ -199,19 +204,6 @@ function parseQutradeTickerMap(data: unknown): Record<string, QutradeTicker> {
   return out;
 }
 
-function parseQutradeTrades(data: unknown): QutradeTrade[] {
-  if (Array.isArray(data)) return data as QutradeTrade[];
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
-
-  const record = data as Record<string, unknown>;
-  // Qutrade API v1 wraps trades under "list"; also handle legacy field names
-  if (Array.isArray(record.list)) return record.list as QutradeTrade[];
-  if (Array.isArray(record.result)) return record.result as QutradeTrade[];
-  if (Array.isArray(record.data)) return record.data as QutradeTrade[];
-  if (Array.isArray(record.trades)) return record.trades as QutradeTrade[];
-  return [];
-}
-
 function getSnapshotCacheKey(source: MarketSource): string | null {
   if (source === 'qutrade') {
     return [
@@ -231,10 +223,9 @@ function getHistoryCacheKey(source: MarketSource, days: number): string | null {
   if (source === 'qutrade') {
     return [
       'qutrade',
-      config.market.qutradeApiBaseUrl,
+      config.market.qutradeApiV2BaseUrl,
       config.market.qutradeHistoryPair,
       String(days),
-      String(config.market.qutradeTradesLimit),
     ].join(':');
   }
 
@@ -290,7 +281,11 @@ async function fetchCoingeckoHistory(days: number): Promise<MarketHistoryPayload
     timeout: 15000,
   });
 
-  const prices = Array.isArray(data?.prices) ? data.prices : [];
+  // An answer without a price list is not a period without prices.
+  if (!Array.isArray(data?.prices)) {
+    throw new Error('CoinGecko market chart answer has no price list');
+  }
+  const prices: unknown[] = data.prices;
   const volumes = Array.isArray(data?.total_volumes) ? data.total_volumes : [];
 
   const points = prices
@@ -309,21 +304,9 @@ async function fetchCoingeckoHistory(days: number): Promise<MarketHistoryPayload
         volumeUsd,
       };
     })
-    .filter(
-      (
-        item: { timestamp: number; priceUsd: number; volumeUsd: number | null } | null
-      ): item is { timestamp: number; priceUsd: number; volumeUsd: number | null } => item != null
-    );
+    .filter((item: MarketHistoryPoint | null): item is MarketHistoryPoint => item != null);
 
-  return {
-    success: true,
-    data: {
-      available: points.length > 0,
-      source: 'coingecko',
-      days,
-      points,
-    },
-  };
+  return historyAnswer('coingecko', days, points, false);
 }
 
 async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
@@ -383,55 +366,26 @@ async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
 }
 
 async function fetchQutradeHistory(days: number): Promise<MarketHistoryPayload> {
-  const baseUrl = config.market.qutradeApiBaseUrl;
+  const baseUrl = config.market.qutradeApiV2BaseUrl;
   const pair = normalizePairKey(config.market.qutradeHistoryPair);
   if (!baseUrl || !pair) return historyUnavailable('qutrade', days);
+  // Prices are published as USD: only a USDT market can stand in for that.
   if (!pair.endsWith('_usdt')) return historyUnavailable('qutrade', days);
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const fromSec = Math.max(0, nowSec - days * 86400);
-  const { data } = await axios.get(`${baseUrl}/market_trades/`, {
-    params: {
-      pair,
-      from: fromSec,
-      to: nowSec,
-      limit: config.market.qutradeTradesLimit,
-    },
-    timeout: 15000,
+  const { trades, truncated } = await loadQutradeTrades({
+    baseUrl,
+    // The v2 API writes its markets in capitals and rejects any other spelling.
+    pair: pair.toUpperCase(),
+    fromSec: Math.floor(Date.now() / 1000) - days * 86400,
+    maxAgeMs: MARKET_CACHE_TTL_MS,
   });
 
-  const points = parseQutradeTrades(data)
-    .map((trade) => {
-      const tsMs = toEpochMs(trade.timestamp);
-      const price = toFiniteNumber(trade.price) ?? toFiniteNumber(trade.rate);
-      if (tsMs == null || price == null) return null;
-
-      const total = toFiniteNumber(trade.total);
-      const amount = toFiniteNumber(trade.amount);
-      const volumeUsd = total ?? (amount != null ? amount * price : null);
-
-      return {
-        timestamp: Math.floor(tsMs / 1000),
-        priceUsd: price,
-        volumeUsd,
-      };
-    })
-    .filter(
-      (
-        item: { timestamp: number; priceUsd: number; volumeUsd: number | null } | null
-      ): item is { timestamp: number; priceUsd: number; volumeUsd: number | null } => item != null
-    )
-    .sort((a, b) => a.timestamp - b.timestamp);
-
-  return {
-    success: true,
-    data: {
-      available: points.length > 0,
-      source: 'qutrade',
-      days,
-      points,
-    },
-  };
+  const points = trades.map((trade) => ({
+    timestamp: trade.timestamp,
+    priceUsd: trade.price,
+    volumeUsd: trade.quoteVolume,
+  }));
+  return historyAnswer('qutrade', days, points, truncated);
 }
 
 async function fetchSnapshotForSource(source: MarketSource): Promise<MarketSnapshotPayload> {

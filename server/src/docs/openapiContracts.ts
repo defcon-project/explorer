@@ -3,6 +3,7 @@ import {
   activeMasternodeVersionsApiResponseSchema,
   banWaveAnalysisApiResponseSchema,
   banAttributionApiResponseSchema,
+  marketHistoryApiResponseSchema,
   poseBanArchiveApiResponseSchema,
   poseObservedEventsApiResponseSchema,
   masternodeApiResponseSchema,
@@ -31,6 +32,7 @@ export type OpenApiContractName =
   | 'ActiveMasternodeVersionsApiResponse'
   | 'StatsApiResponse'
   | 'SearchApiResponse'
+  | 'MarketHistoryApiResponse'
   | 'MasternodeApiResponse'
   | 'MasternodeSummaryApiResponse'
   | 'MasternodeDistributionApiResponse'
@@ -58,6 +60,7 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   ActiveMasternodeVersionsApiResponse: toOpenApiSchema(activeMasternodeVersionsApiResponseSchema),
   StatsApiResponse: toOpenApiSchema(statsApiResponseSchema),
   SearchApiResponse: toOpenApiSchema(searchApiResponseSchema),
+  MarketHistoryApiResponse: toOpenApiSchema(marketHistoryApiResponseSchema),
   MasternodeApiResponse: toOpenApiSchema(masternodeApiResponseSchema),
   MasternodeSummaryApiResponse: toOpenApiSchema(masternodeSummaryApiResponseSchema),
   MasternodeDistributionApiResponse: toOpenApiSchema(masternodeDistributionApiResponseSchema),

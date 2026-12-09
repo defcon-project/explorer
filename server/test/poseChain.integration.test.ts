@@ -300,6 +300,58 @@ describe.skipIf(!baseUri)('canonical PoSe collection with disposable MongoDB', (
     }
   });
 
+  it('does not count an observer before the time of its event or of its report has come', async () => {
+    await service.collectOnce();
+    const now = Date.now();
+    const event = poseEvent({ eventAt: new Date(now - 60000).toISOString(), eventBlockHash: chainHash(102),
+      eventBlockHeight: 102, quorumType: 7, quorumHash: chainHash(1002), proTxHash: chainHash(2) });
+    const observedAt = new Date(now).toISOString();
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'on-time', observedAt, poseEvents: [event] }));
+    // Both are inside the clock-skew allowance, so the rows are stored with a verified time.
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'event-ahead', observedAt,
+      poseEvents: [{ ...event, eventAt: new Date(now + 2000).toISOString() }] }));
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'report-ahead',
+      observedAt: new Date(now + 3000).toISOString(), poseEvents: [event] }));
+    expect(await PoseObservation.countDocuments({ timeVerified: true })).toBe(3);
+    const observers = async () =>
+      (await getPoseChainData(query({ limit: 1, proTxHash: chainHash(2), quorumType: 7 }))).commitments[0].observerCount;
+    expect(await observers()).toBe(1);
+    vi.setSystemTime(now + 2001);
+    expect(await observers()).toBe(2);
+    vi.setSystemTime(now + 3001);
+    expect(await observers()).toBe(3);
+  });
+
+  it('does not count an observer that had expired when the read began, even if the clock steps back meanwhile', async () => {
+    await service.collectOnce();
+    // Ten seconds after the collection, so a step back of a few seconds does not make the collector look stale.
+    const now = Date.now() + 10000;
+    vi.setSystemTime(now);
+    const event = poseEvent({ eventAt: new Date(now - 60000).toISOString(), eventBlockHash: chainHash(102),
+      eventBlockHeight: 102, quorumType: 7, quorumHash: chainHash(1002), proTxHash: chainHash(2) });
+    const observedAt = new Date(now).toISOString();
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'expired', observedAt, poseEvents: [event] }));
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'still-valid', observedAt, poseEvents: [event] }));
+    await PoseObservation.updateMany({ nodeId: 'expired' }, { $set: { expiresAt: new Date(now - 1000) } });
+    const findOne = PoseChainState.findOne.bind(PoseChainState);
+    let calls = 0;
+    const spy = vi.spyOn(PoseChainState, 'findOne').mockImplementation(((...args: Parameters<typeof findOne>) => {
+      calls++;
+      if (calls === 2) vi.setSystemTime(now - 5000);
+      return findOne(...args);
+    }) as typeof PoseChainState.findOne);
+    try {
+      const data = await getPoseChainData(query({ limit: 1, proTxHash: chainHash(2), quorumType: 7 }));
+      // The step happened at the read before the recount; without it this test would not see the filter.
+      expect(calls).toBe(2);
+      expect(Date.now()).toBe(now - 5000);
+      expect(data).toMatchObject({ status: 'ready', total: 3, commitments: [{ observerCount: 1 }] });
+      expect(data.commitments[0].members[1].observerCount).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('does not serve attribution when disabled, stale, collecting or errored', async () => {
     expect(await getPoseChainData(query())).toMatchObject({ status: 'unavailable', total: 0 });
     await service.collectOnce();
@@ -643,6 +695,58 @@ describe.skipIf(!baseUri)('canonical PoSe collection with disposable MongoDB', (
       expect(banAttributionDataSchema.safeParse(data).success).toBe(true);
     } finally {
       spy.mockRestore(); vi.useRealTimers();
+    }
+  });
+
+  it('does not count a ban observer before the time of its event or of its report has come', async () => {
+    enablePenaltyEvidence(); config.poseChain.blocksPerRun = 1; await service.collectOnce();
+    const now = Date.now();
+    const event = poseEvent({ eventAt: new Date(now - 60000).toISOString(), kind: 'ban',
+      eventBlockHash: chainHash(100), eventBlockHeight: 100, quorumType: 7, quorumHash: chainHash(1000),
+      proTxHash: chainHash(2), poseBanHeight: 100 });
+    const observedAt = new Date(now).toISOString();
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'on-time', observedAt, poseEvents: [event] }));
+    // Both are inside the clock-skew allowance, so the rows are stored with a verified time.
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'event-ahead', observedAt,
+      poseEvents: [{ ...event, eventAt: new Date(now + 2000).toISOString() }] }));
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'report-ahead',
+      observedAt: new Date(now + 3000).toISOString(), poseEvents: [event] }));
+    expect(await PoseObservation.countDocuments({ timeVerified: true })).toBe(3);
+    const ban = () => getBanAttribution({ proTxHash: chainHash(2), banHeight: 100 });
+    expect(await ban()).toMatchObject({ status: 'verified', proof: { observerCount: 1 } });
+    vi.setSystemTime(now + 2001);
+    expect(await ban()).toMatchObject({ status: 'verified', proof: { observerCount: 2 } });
+    vi.setSystemTime(now + 3001);
+    expect(await ban()).toMatchObject({ status: 'verified', proof: { observerCount: 3 } });
+  });
+
+  it('does not count a ban observer that had expired when the read began, even if the clock steps back meanwhile', async () => {
+    enablePenaltyEvidence(); config.poseChain.blocksPerRun = 1; await service.collectOnce();
+    // Ten seconds after the collection, so a step back of a few seconds does not make the collector look stale.
+    const now = Date.now() + 10000;
+    vi.setSystemTime(now);
+    const event = poseEvent({ eventAt: new Date(now - 60000).toISOString(), kind: 'ban',
+      eventBlockHash: chainHash(100), eventBlockHeight: 100, quorumType: 7, quorumHash: chainHash(1000),
+      proTxHash: chainHash(2), poseBanHeight: 100 });
+    const observedAt = new Date(now).toISOString();
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'expired', observedAt, poseEvents: [event] }));
+    await poseTelemetryService.ingest(posePayload({ nodeId: 'still-valid', observedAt, poseEvents: [event] }));
+    await PoseObservation.updateMany({ nodeId: 'expired' }, { $set: { expiresAt: new Date(now - 1000) } });
+    const findOne = PoseChainState.findOne.bind(PoseChainState);
+    let calls = 0;
+    const spy = vi.spyOn(PoseChainState, 'findOne').mockImplementation(((...args: Parameters<typeof findOne>) => {
+      calls++;
+      if (calls === 2) vi.setSystemTime(now - 5000);
+      return findOne(...args);
+    }) as typeof PoseChainState.findOne);
+    try {
+      const ban = await getBanAttribution({ proTxHash: chainHash(2), banHeight: 100 });
+      // The step happened at the read before the recount; without it this test would not see the filter.
+      expect(calls).toBe(2);
+      expect(Date.now()).toBe(now - 5000);
+      expect(ban).toMatchObject({ status: 'verified', proof: { observerCount: 1 } });
+    } finally {
+      spy.mockRestore();
     }
   });
 

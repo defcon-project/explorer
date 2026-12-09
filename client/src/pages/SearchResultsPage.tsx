@@ -105,7 +105,8 @@ export default function SearchResultsPage() {
       </div>
 
       <div className="card searchv2-query-card">
-        <form role="search" onSubmit={handleSubmit} className="searchv2-query-form">
+        {/* An explicit action keeps the query in the address bar out of analytics. */}
+        <form role="search" action="/search" onSubmit={handleSubmit} className="searchv2-query-form">
           <div className="search-container searchv2-query-input">
             <HiOutlineMagnifyingGlass className="search-icon" />
             <input

@@ -2,9 +2,9 @@ import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import { applyRouteSeo } from './seo/routeSeo';
+import { trackPageView } from './utils/analytics';
 
 const TEST_PAGE_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_PAGE === 'true';
-const GA_MEASUREMENT_ID = 'G-M9KRSSN3BB';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const BlocksPage = lazy(() => import('./pages/BlocksPage'));
@@ -61,11 +61,8 @@ export default function App() {
   const location = useLocation();
 
   useEffect(() => {
-    const maybeGtag = (window as Window & { gtag?: (...args: unknown[]) => void }).gtag;
-    if (typeof maybeGtag !== 'function') return;
-    const pagePath = `${location.pathname}${location.search}${location.hash}`;
-    maybeGtag('config', GA_MEASUREMENT_ID, { page_path: pagePath });
-  }, [location.hash, location.pathname, location.search]);
+    trackPageView(location.pathname);
+  }, [location.pathname]);
 
   useEffect(() => {
     applyRouteSeo(location.pathname);

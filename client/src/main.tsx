@@ -12,6 +12,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource/ibm-plex-mono/latin-600.css';
 import './styles/globals.css';
 import { readBootData } from './utils/bootData';
+import { isOverview } from './utils/overviewAnswer';
 import { watchChunkFailures } from './utils/releaseReload';
 
 watchChunkFailures();
@@ -23,7 +24,8 @@ const boot = readBootData();
 if (boot?.stats) {
   queryClient.setQueryData(['stats'], boot.stats, { updatedAt: 0 });
 }
-if (boot?.dashboardOverview) {
+// Only an overview with its lists is kept: anything else would be shown as an empty chain.
+if (isOverview(boot?.dashboardOverview)) {
   queryClient.setQueryData(['dashboard-overview'], boot.dashboardOverview, { updatedAt: 0 });
 }
 

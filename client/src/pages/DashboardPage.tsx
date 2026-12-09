@@ -20,10 +20,14 @@ import {
 } from '../utils/formatters';
 import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
-import type { DashboardBlockView, DashboardTxView, TxListItemView, TxView } from '../types/api';
+import type { DashboardBlockView, DashboardOverviewView, DashboardTxView, TxListItemView, TxView } from '../types/api';
 import { classifyTransaction } from '../components/flow/flowModel';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
 import MyMasternodesBand from '../components/dashboard/MyMasternodesBand';
+import StatePanel from '../components/ui/StatePanel';
+import TimeText from '../components/ui/TimeText';
+import { bootDataReadAt } from '../utils/bootData';
+import { isOverview } from '../utils/overviewAnswer';
 import { useFavoriteMasternodes } from '../utils/favoriteMasternodes';
 import { buildFlowChartPoints, formatUtcHour, formatUtcHourSpan, type FlowPointInput } from '../components/dashboard/liveFlowModel';
 import './DashboardPage.css';
@@ -162,6 +166,35 @@ function HeroMetric({ label, value, note, title }: HeroMetricProps) {
       <dt className="dashboard-metric-label">{label}</dt>
       <dd className="dashboard-metric-value" title={title}>{value}</dd>
       {note && <dd className="dashboard-metric-note">{note}</dd>}
+    </div>
+  );
+}
+
+/**
+ * The overview as this page keeps it: with the time its request was answered. The time travels
+ * with the rows, so it stays theirs when the realtime connection updates other parts of the kept
+ * overview. An overview the server put into the page has no such time.
+ */
+type KeptOverview = DashboardOverviewView & { fetchedAt?: number };
+
+async function fetchOverviewWithTime(): Promise<KeptOverview> {
+  const overview = await fetchDashboardOverview();
+  // A 200 that carries no overview is a failed request, like any other failure.
+  if (!isOverview(overview)) throw new Error('The overview answer carries no overview.');
+  return { ...overview, fetchedAt: Date.now() };
+}
+
+/**
+ * In place of a list or a chart whose data did not arrive. A request that failed says nothing
+ * about the chain, so this is not the wording of an empty list.
+ */
+function Unavailable({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="latest-placeholder dashboard-unavailable">
+      <p>{text}</p>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={onRetry}>
+        Try again
+      </button>
     </div>
   );
 }
@@ -315,10 +348,27 @@ export default function DashboardPage() {
   const [hideRewards, setHideRewards] = useState(readHideRewards);
   // The "My masternodes" band, and its request for the masternode list, exist only while something is starred.
   const { favorites, persistent: favoritesPersistent } = useFavoriteMasternodes();
-  const { data: overview, isLoading: overviewLoading } = useQuery({
+  const overviewQuery = useQuery({
     queryKey: ['dashboard-overview'],
-    queryFn: fetchDashboardOverview,
+    queryFn: fetchOverviewWithTime,
   });
+  const overview = overviewQuery.data;
+  // Without an overview the page either waits for the first answer or has nothing to show. After a
+  // failed request, or with the browser offline, it is the second, also while a new try is on its
+  // way: the page says "not available" and does not flip back to "loading" on every try.
+  const overviewUnavailable =
+    !overview && (overviewQuery.isError || overviewQuery.errorUpdateCount > 0 || overviewQuery.isPaused);
+  const overviewLoading = !overview && !overviewUnavailable;
+  // The rows on screen could not be refreshed: a request failed after they arrived. They are from
+  // the last answer that did arrive, or from the data the server put into the page.
+  // The query's own error flag and update time cannot tell this: the realtime connection writes
+  // the sync state and the newest block into the kept overview on every message, and such a write
+  // clears the flag and renews the time while the rows stay as old as they were.
+  const overviewDataAt = overview?.fetchedAt ?? bootDataReadAt();
+  const overviewStale = overview != null && overviewQuery.errorUpdatedAt > (overviewDataAt ?? 0);
+  const retryOverview = () => {
+    void overviewQuery.refetch();
+  };
   // The same inputs as the Rewards page, under the same query keys and refresh, so both pages show one ROI.
   // The overview refreshes with new blocks; the masternode list does not, so it polls like on the Rewards page.
   const isPageVisible = usePageVisibility();
@@ -354,8 +404,10 @@ export default function DashboardPage() {
     typeof stats?.totalValueTransferred24h === 'number' ? stats.totalValueTransferred24h : null;
   const txCount24h = typeof stats?.txCount24h === 'number' ? stats.txCount24h : null;
   const flow24h = stats?.flow24h ?? EMPTY_FLOW;
-  const flow24hBlocks = flow24h.reduce((sum, point) => sum + point.blocks, 0);
-  const avgTxPerBlock24h = flow24hBlocks > 0 && txCount24h != null ? txCount24h / flow24hBlocks : null;
+  // Without the hourly flow there is no count: 0 would say that the chain made no block in a day.
+  const flow24hBlocks = Array.isArray(stats?.flow24h) ? flow24h.reduce((sum, point) => sum + point.blocks, 0) : null;
+  const avgTxPerBlock24h =
+    flow24hBlocks != null && flow24hBlocks > 0 && txCount24h != null ? txCount24h / flow24hBlocks : null;
   // The newest hour counts as still filling up until it ends; checked again every minute.
   const nowMs = useMinuteClock();
   const flowPoints = useMemo(() => buildFlowChartPoints(flow24h, nowMs), [flow24h, nowMs]);
@@ -431,6 +483,30 @@ export default function DashboardPage() {
 
       {favorites.length > 0 && <MyMasternodesBand favorites={favorites} persistent={favoritesPersistent} />}
 
+      {overviewStale && (
+        <div role="status">
+          <StatePanel
+            className="dashboard-stale-notice"
+            tone="warning"
+            title="The latest data could not be refreshed"
+            description={
+              overviewDataAt != null ? (
+                <>
+                  Showing data from <TimeText value={overviewDataAt} />.
+                </>
+              ) : (
+                'Showing the last data that arrived.'
+              )
+            }
+            action={
+              <button type="button" className="btn btn-sm btn-secondary" onClick={retryOverview}>
+                Try again
+              </button>
+            }
+          />
+        </div>
+      )}
+
       <section className="grid-2 dashboard-latest">
         <div className="card latest-card">
           <div className="card-header dashboard-section-header">
@@ -444,6 +520,8 @@ export default function DashboardPage() {
           <div className="latest-list">
             {overviewLoading ? (
               <div className="latest-placeholder">Loading blocks...</div>
+            ) : overviewUnavailable ? (
+              <Unavailable text="Blocks are not available right now." onRetry={retryOverview} />
             ) : blocks.length === 0 ? (
               <div className="latest-placeholder">No blocks available yet.</div>
             ) : (
@@ -485,6 +563,8 @@ export default function DashboardPage() {
           <div className="latest-list">
             {overviewLoading ? (
               <div className="latest-placeholder">Loading transactions...</div>
+            ) : overviewUnavailable ? (
+              <Unavailable text="Transactions are not available right now." onRetry={retryOverview} />
             ) : listedTxs.length === 0 ? (
               <div className="latest-placeholder">
                 {hideRewards && txs.length > 0 ? 'No recent transactions other than rewards.' : 'No transactions available yet.'}
@@ -551,7 +631,7 @@ export default function DashboardPage() {
         <div className="flow-kpis">
           <div className="flow-kpi">
             <span>Blocks (24h)</span>
-            <strong>{overviewLoading ? '...' : formatNumber(flow24hBlocks)}</strong>
+            <strong>{overviewLoading ? '...' : flow24hBlocks != null ? formatNumber(flow24hBlocks) : 'n/a'}</strong>
           </div>
           <div className="flow-kpi">
             <span>Avg tx/block (24h)</span>
@@ -621,6 +701,8 @@ export default function DashboardPage() {
               </div>
             </details>
           </>
+        ) : overviewUnavailable ? (
+          <Unavailable text="The 24h flow is not available right now." onRetry={retryOverview} />
         ) : (
           <div className="latest-placeholder">Waiting for 24h flow data...</div>
         )}

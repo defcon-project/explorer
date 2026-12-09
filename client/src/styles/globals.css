@@ -443,7 +443,7 @@ textarea::placeholder {
   cursor: pointer;
 }
 
-.pagination button:hover:not(:disabled) {
+.pagination button:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -457,6 +457,26 @@ textarea::placeholder {
 .pagination button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* Inactive only while a page loads; it keeps the keyboard focus, unlike a disabled button. */
+.pagination button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: progress;
+}
+
+/* The line under a pager that says which page is loading; its height is kept while it is empty. */
+.pager-status {
+  min-height: 1.2rem;
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+/* Rows of the page before, standing in while the next page loads. */
+.table-wrapper[aria-busy='true'] {
+  opacity: 0.55;
 }
 
 .text-muted {

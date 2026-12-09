@@ -81,6 +81,12 @@ const internals = syncService as unknown as {
 };
 const syncState = () => SyncState.findOne({ key: 'main' }).lean<Record<string, unknown>>();
 
+// A wait for work that goes through the database. Vitest's default is one second, which a busy
+// CI runner has exceeded; how long the work takes depends on the machine, so the wait gets room,
+// and so does the test that contains it.
+const DB_WAIT = { timeout: 15_000 };
+const DB_TEST_TIMEOUT = 30_000;
+
 describe.skipIf(!baseUri)('rebuilding the address index while it is being read, with disposable MongoDB', () => {
   const app = express();
   app.use('/api/richlist', richlistRoutes);
@@ -123,7 +129,7 @@ describe.skipIf(!baseUri)('rebuilding the address index while it is being read, 
 
     const rebuilding = internals.rebuildAddressIndexFromTransactions();
     try {
-      await vi.waitFor(() => expect(writes.reached).toBe(true));
+      await vi.waitFor(() => expect(writes.reached).toBe(true), DB_WAIT);
       // Mid-rebuild: the live collection is untouched, and the rich list answers from it.
       expect(await Address.countDocuments()).toBe(3);
       expect(await storedAddresses()).toEqual(before);
@@ -138,7 +144,7 @@ describe.skipIf(!baseUri)('rebuilding the address index while it is being read, 
 
     expect(await storedAddresses()).toEqual(before);
     expect(await collectionExists(REBUILD_COLLECTION)).toBe(false);
-  });
+  }, DB_TEST_TIMEOUT);
 
   it('a rebuild that fails leaves the previous address data as it was and no unfinished collection behind', async () => {
     const before = await storedAddresses();

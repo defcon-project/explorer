@@ -70,6 +70,12 @@ const internals = syncService as unknown as {
   rebuildAddressIndexFromTransactions: () => Promise<void>;
 };
 
+// A wait for work that goes through the database. Vitest's default is one second, which a busy
+// CI runner has exceeded; how long the work takes depends on the machine, so the wait gets room,
+// and so does the test that contains it.
+const DB_WAIT = { timeout: 15_000 };
+const DB_TEST_TIMEOUT = 30_000;
+
 describe.skipIf(!baseUri)('the sync lock and the service start, with disposable MongoDB', () => {
   beforeAll(async () => {
     if (!baseUri || !/^mongodb:\/\/127\.0\.0\.1:\d+\/deftrack_pose_test_[a-f0-9]+$/.test(baseUri)) {
@@ -246,7 +252,7 @@ describe.skipIf(!baseUri)('the sync lock and the service start, with disposable 
 
     const starting = syncService.start();
     try {
-      await vi.waitFor(() => expect(reached).toBe(true));
+      await vi.waitFor(() => expect(reached).toBe(true), DB_WAIT);
       const stopping = syncService.stop();
       release();
       await stopping;
@@ -258,7 +264,7 @@ describe.skipIf(!baseUri)('the sync lock and the service start, with disposable 
       await syncService.stop();
       for (const result of intervals.mock.results) clearInterval(result.value as ReturnType<typeof setInterval>);
     }
-  });
+  }, DB_TEST_TIMEOUT);
 
   it('start() twice sets up one periodic sync, and a stopped service can start again', async () => {
     mockDaemon(1);

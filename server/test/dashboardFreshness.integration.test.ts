@@ -80,6 +80,12 @@ const unavailable: FailingQuery = {
   then: (onFulfilled, onRejected) => Promise.reject(new Error('database unavailable')).then(onFulfilled, onRejected),
 };
 
+// A wait for work that goes through the database. Vitest's default is one second, which a busy
+// CI runner has exceeded; how long the work takes depends on the machine, so the wait gets room,
+// and so does the test that contains it.
+const DB_WAIT = { timeout: 15_000 };
+const DB_TEST_TIMEOUT = 30_000;
+
 describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB', () => {
   const app = express();
   app.use('/api/dashboard', dashboardRoutes);
@@ -183,7 +189,7 @@ describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB'
       return chain as never;
     }) as never);
     const early = overview(app);
-    await expect.poll(() => held).toBe(true);
+    await expect.poll(() => held, DB_WAIT).toBe(true);
 
     daemonAt(10);
     await syncService.sync();
@@ -200,7 +206,7 @@ describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB'
     expect(after.blocks[0].height).toBe(10);
     expect(after.stats.blockHeight).toBeGreaterThanOrEqual(10);
     await refreshesDone();
-  });
+  }, DB_TEST_TIMEOUT);
 
   it('when the refresh after a block fails, the home page keeps answering with the previous content', async () => {
     daemonAt(9);

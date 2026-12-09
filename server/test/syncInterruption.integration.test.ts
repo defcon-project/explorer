@@ -139,6 +139,12 @@ function holdOnce(model: object, method: string, matches: (...args: unknown[]) =
 
 const internals = syncService as unknown as { stopRequested: boolean; stopTimeoutMs: number };
 
+// A wait for work that goes through the database. Vitest's default is one second, which a busy
+// CI runner has exceeded; how long the work takes depends on the machine, so the wait gets room,
+// and so does the test that contains it.
+const DB_WAIT = { timeout: 15_000 };
+const DB_TEST_TIMEOUT = 30_000;
+
 describe.skipIf(!baseUri)('indexing a block that is interrupted, with disposable MongoDB', () => {
   beforeAll(async () => {
     if (!baseUri || !/^mongodb:\/\/127\.0\.0\.1:\d+\/deftrack_pose_test_[a-f0-9]+$/.test(baseUri)) {
@@ -219,7 +225,7 @@ describe.skipIf(!baseUri)('indexing a block that is interrupted, with disposable
     const running = syncService.sync();
     let stopped = false;
     try {
-      await vi.waitFor(() => expect(held.reached).toBe(true));
+      await vi.waitFor(() => expect(held.reached).toBe(true), DB_WAIT);
       const stopping = syncService.stop().then(() => { stopped = true; });
       await new Promise((resolve) => setTimeout(resolve, 300));
       // Still waiting: block 2 is half written.
@@ -244,7 +250,7 @@ describe.skipIf(!baseUri)('indexing a block that is interrupted, with disposable
     expect(vi.mocked(rpcService.getBlockCount).mock.calls.length).toBe(daemonCalls);
     expect(await syncState()).toEqual(stateBefore);
     expect(await Block.findOne({ height: 3 }).lean()).toBeNull();
-  });
+  }, DB_TEST_TIMEOUT);
 
   it('T5: when the block does not finish in time, stop() leaves the lock for startup recovery', async () => {
     mockDaemon(3);
@@ -253,7 +259,7 @@ describe.skipIf(!baseUri)('indexing a block that is interrupted, with disposable
     internals.stopTimeoutMs = 200;
 
     const running = syncService.sync();
-    await vi.waitFor(() => expect(held.reached).toBe(true));
+    await vi.waitFor(() => expect(held.reached).toBe(true), DB_WAIT);
     try {
       await syncService.stop();
       expect(await syncState()).toMatchObject({ isRunning: true, addressRebuildRequired: true });
@@ -262,7 +268,7 @@ describe.skipIf(!baseUri)('indexing a block that is interrupted, with disposable
       held.release();
       await running;
     }
-  });
+  }, DB_TEST_TIMEOUT);
 
   it('a block does not clear a rebuild that was already requested before it started', async () => {
     mockDaemon(0);

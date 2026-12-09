@@ -9,7 +9,11 @@
 # checkout they are run from. See docs/operations.md.
 #
 # systemd reads EnvironmentFile before it drops privileges, so .env can stay
-# mode 600 and owned by the checkout owner. Values from EnvironmentFile override
+# mode 600 and owned by the checkout owner (or 640, with this account's group).
+# The app also reads .env itself when it may, but systemd's values win, and
+# systemd reads some lines differently: it skips a line that starts with
+# "export " and keeps a trailing "# comment" as part of the value. Write plain
+# KEY=value lines, as in .env.example. Values from EnvironmentFile override
 # Environment= lines, so .env must not set NODE_ENV (or must set it to
 # production); otherwise the app does not run in production mode.
 #

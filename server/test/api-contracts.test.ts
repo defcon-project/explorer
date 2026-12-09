@@ -1,4 +1,5 @@
 import {
+  marketHistoryApiResponseSchema,
   masternodeApiResponseSchema,
   masternodeNodesApiResponseSchema,
   masternodeSummaryApiResponseSchema,
@@ -166,6 +167,28 @@ describe('shared API contracts', () => {
         },
       }).success
     ).toBe(false);
+  });
+
+  it('accepts the three meanings of a price history answer and nothing vaguer', () => {
+    const history = (data: Record<string, unknown>) =>
+      marketHistoryApiResponseSchema.safeParse({ success: true, data }).success;
+    const point = { timestamp: 1_796_773_090, priceUsd: 0.000003845, volumeUsd: 7.027394995 };
+    const ok = { available: true, status: 'ok', source: 'qutrade', days: 30, truncated: false, points: [point] };
+
+    expect(history(ok)).toBe(true);
+    expect(history({ ...ok, truncated: true, points: [{ ...point, volumeUsd: null }] })).toBe(true);
+    expect(history({ ...ok, available: false, status: 'empty', points: [] })).toBe(true);
+    expect(
+      history({ available: false, status: 'unavailable', source: null, days: null, truncated: false, points: [] })
+    ).toBe(true);
+
+    // An answer has to say which of the three it is, and whether it is whole.
+    expect(history({ ...ok, status: 'unknown' })).toBe(false);
+    const { status: _status, ...withoutStatus } = ok;
+    const { truncated: _truncated, ...withoutTruncated } = ok;
+    expect(history(withoutStatus)).toBe(false);
+    expect(history(withoutTruncated)).toBe(false);
+    expect(history({ ...ok, points: [{ ...point, priceUsd: null }] })).toBe(false);
   });
 
   it('accepts Node Inventory and Network Noise monitor response shapes', () => {

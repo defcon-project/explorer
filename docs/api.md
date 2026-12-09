@@ -103,6 +103,33 @@ built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays th
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
 
+### Price history
+
+`GET /api/market/history?days=N` (1 to 365, default 30) returns the price points of the last N
+days, oldest first. With Qutrade as the price source (the default) every point is one trade of
+the configured USDT market: `timestamp` (Unix seconds), `priceUsd` and `volumeUsd` (the trade's
+size in USDT). The web pages do not use this endpoint; it is there for other programs.
+
+`status` says what an answer means:
+
+- `ok`: the source answered and the period has points;
+- `empty`: the source answered and the period has none (on an exchange: nobody traded);
+- `unavailable`: the source is not configured, did not answer, or sent something that is not
+  the documented answer (an error page, for instance). Nothing is known about the period, and
+  the server logs the reason.
+
+`available` is true exactly when `points` is not empty. `truncated` is true when the period
+holds older trades than the ones returned.
+
+The trades come from the exchange's v2 trade list (`/trading_history`), which gives 1000 trades
+a page and allows one request a second. The server keeps the trades it has read in memory: the
+first request for a long period after a start takes about a second per 1000 trades (a full year
+took 20 pages in December 2026), later ones ask the exchange only for trades newer than the last
+one kept, and only once the kept ones are older than `CACHE_TTL_SECONDS` (five seconds at
+least). One request reads at most 30 pages and stops asking for more after 45 seconds; a period
+that needs more is answered in part with `truncated: true`, and the next request carries on
+from there. A failing exchange is asked again after the same pause, not once per request.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`

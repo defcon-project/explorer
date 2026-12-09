@@ -405,10 +405,14 @@ export function loadConfig(env: Environment = process.env) {
         'QUTRADE_HISTORY_PAIR',
         qutradePairUsdt
       ).toLowerCase(),
-      qutradeTradesLimit: parseIntEnv(env, 'QUTRADE_TRADES_LIMIT', 100, issues, {
-        min: 1,
-        max: 100,
-      }),
+      // The trade history is read from the exchange's v2 API; the price
+      // snapshot still comes from QUTRADE_API_BASE_URL (v1).
+      qutradeApiV2BaseUrl: parseUrlEnv(
+        env,
+        'QUTRADE_API_V2_BASE_URL',
+        'https://qutrade.io/api/v2',
+        issues
+      ),
     },
 
     migration: {

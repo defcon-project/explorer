@@ -9,4 +9,5 @@ export * from './operatorDiagnosis';
 export * from './dnsSeeder';
 export * from './search';
 export * from './stats';
+export * from './market';
 

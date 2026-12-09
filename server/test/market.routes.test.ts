@@ -1,14 +1,61 @@
 import express from 'express';
 import request from 'supertest';
 import axios from 'axios';
+import { marketHistoryApiResponseSchema } from '@defcon/shared/dist/contracts';
 import marketRoutes from '../src/routes/market.routes';
 import { config } from '../src/config';
+import { logger } from '../src/utils/logger';
+
+const DAY = 86_400;
+
+// What the exchange sent for a query it could not run (seen 2026-12-09 on its
+// old trade list): HTTP 200, text/html, the PHP error page instead of JSON.
+const EXCHANGE_HTML_ERROR_PAGE =
+  '<br />\n<b>Fatal error</b>:  Uncaught mysqli_sql_exception: You have an error in your SQL syntax; ' +
+  "check the manual that corresponds to your MySQL server version for the right syntax to use near 'AND unix &gt;= 1796233504' " +
+  'at line 10 in /www/wwwroot/exchange/api/v1/market_trades/index.php:33\nStack trace:\n#0 {main}\n  thrown on line <b>33</b><br />\n';
+
+function nowSec(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function trade(id: number, ageSec: number, price: string, quoteAmount: string) {
+  return {
+    id,
+    side: 'buy',
+    price,
+    base_amount: '1000',
+    quote_amount: quoteAmount,
+    volume_usd: '0.01',
+    timestamp: nowSec() - ageSec,
+  };
+}
+
+function exchangeAnswer(payload: unknown[]) {
+  return {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+    data: { result: 'success', payload },
+  };
+}
 
 describe('market routes', () => {
   const app = express();
   app.use('/api/market', marketRoutes);
 
   const originalMarketConfig = { ...config.market };
+
+  // Every history test talks to its own made-up exchange address, so nothing
+  // one test read or failed on is remembered for the next.
+  function useQutradeHistory(name: string): string {
+    const baseUrl = `https://${name}.example/api/v2`;
+    Object.assign(config.market, {
+      source: 'qutrade',
+      qutradeApiV2BaseUrl: baseUrl,
+      qutradeHistoryPair: 'dfcn_usdt',
+    });
+    return baseUrl;
+  }
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -93,41 +140,205 @@ describe('market routes', () => {
     expect(res.body.data.ageSeconds).toBeGreaterThanOrEqual(11 * 60);
   });
 
-  it('GET /api/market/history returns qutrade trade points', async () => {
-    config.market.source = 'qutrade';
-    config.market.qutradeApiBaseUrl = 'https://qutrade.io/api/v1';
-    config.market.qutradeHistoryPair = 'dfcn_usdt';
-    config.market.qutradeTradesLimit = 100;
+  it('GET /api/market/history asks the exchange for the requested period and returns its trades, oldest first', async () => {
+    const baseUrl = useQutradeHistory('history-period');
+    const newer = trade(4_832_301, 2 * DAY, '0.000003845', '7.027394995');
+    const older = trade(4_826_388, 5 * DAY, '0.00000404', '0.51');
+    const get = jest.spyOn(axios, 'get').mockResolvedValue(exchangeAnswer([newer, older]));
+    const askedAt = nowSec();
 
-    jest.spyOn(axios, 'get').mockResolvedValue({
+    const res = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(get).toHaveBeenCalledTimes(1);
+    const [url, options] = get.mock.calls[0] as [string, { params: Record<string, unknown> }];
+    expect(url).toBe(`${baseUrl}/trading_history`);
+    expect(options.params).toMatchObject({ pair: 'DFCN_USDT', limit: 1000 });
+    // The exchange's old trade list answered a time filter with an error page;
+    // the documented v2 filter is the one that works.
+    expect(options.params).not.toHaveProperty('from');
+    expect(options.params).not.toHaveProperty('to');
+    const minTimestamp = Number(options.params.min_timestamp);
+    expect(minTimestamp).toBeGreaterThanOrEqual(askedAt - 7 * DAY);
+    expect(minTimestamp).toBeLessThanOrEqual(nowSec() - 7 * DAY);
+
+    expect(res.status).toBe(200);
+    expect(marketHistoryApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body).toEqual({
+      success: true,
       data: {
-        result: [
-          { timestamp: 1_710_000_200, price: '0.00001010', amount: '100000', total: '1.01' },
-          { timestamp: 1_710_000_100, price: '0.00001020', amount: '50000', total: '0.51' },
+        available: true,
+        status: 'ok',
+        source: 'qutrade',
+        days: 7,
+        truncated: false,
+        points: [
+          { timestamp: older.timestamp, priceUsd: 0.00000404, volumeUsd: 0.51 },
+          { timestamp: newer.timestamp, priceUsd: 0.000003845, volumeUsd: 7.027394995 },
         ],
       },
     });
+  });
+
+  it('GET /api/market/history answers a shorter period from the trades already read, with only that period in it', async () => {
+    useQutradeHistory('history-shorter');
+    const recent = trade(300, 1 * DAY, '0.0000039', '3');
+    const middle = trade(200, 10 * DAY, '0.0000040', '2');
+    const old = trade(100, 20 * DAY, '0.0000041', '1');
+    const get = jest.spyOn(axios, 'get').mockResolvedValue(exchangeAnswer([recent, middle, old]));
+
+    const month = await request(app).get('/api/market/history').query({ days: 30 });
+    const week = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(month.body.data.points.map((point: { timestamp: number }) => point.timestamp)).toEqual([
+      old.timestamp,
+      middle.timestamp,
+      recent.timestamp,
+    ]);
+    expect(week.body.data).toMatchObject({ available: true, status: 'ok', days: 7, truncated: false });
+    expect(week.body.data.points).toEqual([
+      { timestamp: recent.timestamp, priceUsd: 0.0000039, volumeUsd: 3 },
+    ]);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /api/market/history reports a period without trades as empty, not as unavailable', async () => {
+    useQutradeHistory('history-empty');
+    jest.spyOn(axios, 'get').mockResolvedValue(exchangeAnswer([]));
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
 
     const res = await request(app).get('/api/market/history').query({ days: 7 });
 
     expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toMatchObject({
+    expect(res.body).toEqual({
+      success: true,
+      data: { available: false, status: 'empty', source: 'qutrade', days: 7, truncated: false, points: [] },
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("GET /api/market/history treats the exchange's HTML error page as a failure and logs it", async () => {
+    useQutradeHistory('history-html-error');
+    jest.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=UTF-8' },
+      data: EXCHANGE_HTML_ERROR_PAGE,
+    });
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+    const res = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(res.status).toBe(200);
+    expect(marketHistoryApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body).toEqual({
+      success: true,
+      data: { available: false, status: 'unavailable', source: 'qutrade', days: 7, truncated: false, points: [] },
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('trade history'),
+      expect.objectContaining({
+        reason: 'not_json',
+        httpStatus: 200,
+        contentType: 'text/html; charset=UTF-8',
+        bodyStart: expect.stringContaining('Fatal error'),
+      })
+    );
+  });
+
+  it('GET /api/market/history reports an error answer and a failed connection as unavailable', async () => {
+    useQutradeHistory('history-error-answer');
+    const get = jest.spyOn(axios, 'get').mockResolvedValue({
+      status: 503,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      data: { result: 'error', code: 503, message: 'Service Unavailable' },
+    });
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+    const refused = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(refused.body.data).toMatchObject({ available: false, status: 'unavailable', points: [] });
+    expect(warn).toHaveBeenLastCalledWith(
+      expect.stringContaining('trade history'),
+      expect.objectContaining({ reason: 'error_answer', httpStatus: 503, answerMessage: 'Service Unavailable' })
+    );
+
+    useQutradeHistory('history-connection');
+    get.mockRejectedValue(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }));
+
+    const disconnected = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(disconnected.body.data).toMatchObject({ available: false, status: 'unavailable', points: [] });
+    expect(warn).toHaveBeenLastCalledWith(
+      expect.stringContaining('trade history'),
+      expect.objectContaining({ reason: 'request_failed' })
+    );
+  });
+
+  it('GET /api/market/history does not ask a failing exchange again for every request', async () => {
+    useQutradeHistory('history-cooldown');
+    const get = jest.spyOn(axios, 'get').mockResolvedValue({
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=UTF-8' },
+      data: EXCHANGE_HTML_ERROR_PAGE,
+    });
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+    const first = await request(app).get('/api/market/history').query({ days: 7 });
+    const second = await request(app).get('/api/market/history').query({ days: 8 });
+
+    expect(first.body.data.status).toBe('unavailable');
+    expect(second.body.data).toMatchObject({ available: false, status: 'unavailable', days: 8 });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /api/market/history gives CoinGecko answers the same status', async () => {
+    config.market.source = 'coingecko';
+    config.market.coingeckoId = 'history-coingecko-ok';
+    const get = jest.spyOn(axios, 'get').mockResolvedValue({
+      data: {
+        prices: [[1_710_000_000_000, 0.00001]],
+        total_volumes: [[1_710_000_000_000, 12.5]],
+      },
+    });
+
+    const ok = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(ok.body.data).toEqual({
       available: true,
-      source: 'qutrade',
+      status: 'ok',
+      source: 'coingecko',
       days: 7,
+      truncated: false,
+      points: [{ timestamp: 1_710_000_000, priceUsd: 0.00001, volumeUsd: 12.5 }],
     });
-    expect(Array.isArray(res.body.data.points)).toBe(true);
-    expect(res.body.data.points).toHaveLength(2);
-    expect(res.body.data.points[0]).toMatchObject({
-      timestamp: 1_710_000_100,
-      priceUsd: 0.0000102,
-      volumeUsd: 0.51,
-    });
-    expect(res.body.data.points[1]).toMatchObject({
-      timestamp: 1_710_000_200,
-      priceUsd: 0.0000101,
-      volumeUsd: 1.01,
+
+    config.market.coingeckoId = 'history-coingecko-empty';
+    get.mockResolvedValue({ data: { prices: [], total_volumes: [] } });
+
+    const empty = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(empty.body.data).toMatchObject({ available: false, status: 'empty', points: [] });
+
+    config.market.coingeckoId = 'history-coingecko-broken';
+    get.mockResolvedValue({ data: '<html>rate limited</html>' });
+
+    const broken = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(broken.body.data).toMatchObject({ available: false, status: 'unavailable', points: [] });
+  });
+
+  it('GET /api/market/history is unavailable when no price source is configured', async () => {
+    config.market.source = 'coingecko';
+    config.market.coingeckoId = '';
+
+    const res = await request(app).get('/api/market/history').query({ days: 7 });
+
+    expect(res.status).toBe(200);
+    expect(marketHistoryApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body).toEqual({
+      success: true,
+      data: { available: false, status: 'unavailable', source: null, days: null, truncated: false, points: [] },
     });
   });
 

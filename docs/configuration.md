@@ -87,8 +87,12 @@ Also set these in production:
 - Market:
   - `MARKET_SOURCE` (`qutrade` or `coingecko`; default `qutrade`)
   - `COINGECKO_ID`
-  - `QUTRADE_API_BASE_URL`
-  - `QUTRADE_PAIR_USDT`, `QUTRADE_PAIR_BTC`, `QUTRADE_HISTORY_PAIR`, `QUTRADE_TRADES_LIMIT`
+  - `QUTRADE_API_BASE_URL` (the exchange's v1 API; the current price comes from here)
+  - `QUTRADE_API_V2_BASE_URL` (the exchange's v2 API; the price history reads its trade list.
+    Default `https://qutrade.io/api/v2`)
+  - `QUTRADE_PAIR_USDT`, `QUTRADE_PAIR_BTC`, `QUTRADE_HISTORY_PAIR`
+  - `QUTRADE_TRADES_LIMIT` is no longer read: the history pages through the trade list
+    itself. A leftover line in `.env` does no harm.
 - Migration:
   - `MIGRATION_HOT_WALLET_ADDRESS`
   - `MIGRATION_HOT_WALLET_ADDRESSES` (comma-separated extra wallet-owned addresses, such as HD change

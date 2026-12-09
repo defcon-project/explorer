@@ -20,6 +20,7 @@ import {
 } from '../utils/formatters';
 import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
+import { useNearViewport } from '../hooks/useNearViewport';
 import type { DashboardBlockView, DashboardOverviewView, DashboardTxView, TxListItemView, TxView } from '../types/api';
 import { classifyTransaction } from '../components/flow/flowModel';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
@@ -40,7 +41,8 @@ const EMPTY_BLOCKS: DashboardBlockView[] = [];
 const EMPTY_TXS: DashboardTxView[] = [];
 const EMPTY_FLOW: FlowPointInput[] = [];
 
-// Recharts loads only with this chart, after the rest of the page.
+// Recharts loads only with this chart, and the chart only when the visitor comes near its card:
+// on a phone the card starts about two screens down, and many visits never get there.
 const LiveFlowChart = lazy(() => import('../components/dashboard/LiveFlowChart'));
 // The visitor's "Hide rewards" choice, kept in this browser only.
 const HIDE_REWARDS_KEY = 'deftrack.hideRewards';
@@ -411,6 +413,9 @@ export default function DashboardPage() {
   // The newest hour counts as still filling up until it ends; checked again every minute.
   const nowMs = useMinuteClock();
   const flowPoints = useMemo(() => buildFlowChartPoints(flow24h, nowMs), [flow24h, nowMs]);
+  // The chart's code is asked for when the visitor comes near its card. The watch starts with the
+  // data: the same answer fills the lists above, so the card is by then where it will stay.
+  const [flowCardRef, chartNear] = useNearViewport<HTMLElement>(flowPoints.length > 0);
   const currentFlowHour = flowPoints.find((point) => point.inProgress) ?? null;
   const stakeRewardPerBlock =
     typeof stats?.stakingReward === 'number' && stats.stakingReward > 0 ? stats.stakingReward : null;
@@ -620,7 +625,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <section className="card flow-card">
+      <section className="card flow-card" ref={flowCardRef}>
         <div className="card-header dashboard-section-header">
           <h2 className="card-title">
             <HiOutlineArrowTrendingUp /> Live Flow (24h)
@@ -657,11 +662,16 @@ export default function DashboardPage() {
 
         {flowPoints.length > 0 ? (
           <>
-            <ChartBoundary>
-              <Suspense fallback={<div className="flow-chart flow-chart-loading" role="status">Loading chart...</div>}>
-                <LiveFlowChart points={flowPoints} />
-              </Suspense>
-            </ChartBoundary>
+            {chartNear ? (
+              <ChartBoundary>
+                <Suspense fallback={<div className="flow-chart flow-chart-loading" role="status">Loading chart...</div>}>
+                  <LiveFlowChart points={flowPoints} />
+                </Suspense>
+              </ChartBoundary>
+            ) : (
+              // The chart's place, kept at the chart's height until the visitor comes near the card.
+              <div className="flow-chart flow-chart-loading" aria-hidden="true" />
+            )}
             <div className="flow-legend">
               <span><i className="flow-swatch flow-swatch-blocks" /> Blocks per hour</span>
               <span><i className="flow-swatch flow-swatch-txs" /> Transactions per hour</span>

@@ -357,7 +357,7 @@ Baseline guidance for an explorer host. The reference files in `docs/server-conf
 **Accounts and SSH**
 
 - Allow key-only SSH: set `PermitRootLogin no` and `PasswordAuthentication no`. Cloud images often ship drop-ins in `/etc/ssh/sshd_config.d/` (for example `50-cloud-init.conf`) that turn password logins back on. Check the effective settings with `sudo sshd -T | grep -Ei 'permitrootlogin|passwordauthentication'`.
-- Log in with a non-root admin account. That account owns the checkout and runs the `npm run ops:*` scripts. Run the app under a separate unprivileged service account (`deftrack` in the reference unit) with no sudo rights and no login shell. The service account only needs read access to the checkout. Run the daemon under its own account (`defcon`).
+- Log in with a non-root admin account. That account owns the checkout and runs the `npm run ops:*` scripts. Run the app under a separate unprivileged service account (`deftrack` in the reference unit) with no sudo rights and no login shell: `sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin deftrack`. The service account only needs read access to the checkout; `(cd / && sudo -u deftrack find /opt/deftrack \( -path /opt/deftrack/.git -o -path /opt/deftrack/backups -o -name '.env*' \) -prune -o ! -readable -print)` must print nothing. Run the daemon under its own account (`defcon`).
 - Enable fail2ban for `sshd`, and unattended upgrades for security updates.
 
 **Network**
@@ -375,7 +375,7 @@ Baseline guidance for an explorer host. The reference files in `docs/server-conf
 
 **Secrets**
 
-- Keep `.env` at mode `600`, owned by the checkout owner. systemd reads `EnvironmentFile` before it drops privileges, so the service account needs no read access of its own. Never commit `.env`: `.gitignore` excludes `.env` and `.env.*` except `.env.example`.
+- Keep `.env` owned by the checkout owner, at mode `600`, or `640` with the service account's group. systemd reads `EnvironmentFile` before it drops privileges, so the service account needs no read access of its own. The app also reads `.env` itself when it may, but systemd's values win, and systemd reads some lines differently: it skips a line that starts with `export `, and keeps a trailing `# comment` as part of the value. Write plain `KEY=value` lines, as in `.env.example`. Never commit `.env`: `.gitignore` excludes `.env` and `.env.*` except `.env.example`.
 - If a credential leaks, rotate it: the RPC password, MongoDB users, API keys, bot tokens or SSH keys. Replace it at the source, update `.env` and restart the service. Removing the value from a file or from Git history is not enough.
 
 ## Cloudflare

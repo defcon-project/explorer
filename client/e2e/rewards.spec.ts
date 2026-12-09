@@ -172,3 +172,136 @@ test('missing network data shows no numeric reward projection @smoke', async ({ 
   await expect(page.locator('.rewards-income-card--monthly .stat-value')).not.toContainText('DFCN');
   await expect(page.locator('.rewards-kpi--reward .stat-value')).toHaveText('N/A');
 });
+
+// A field shows "..." only while an answer it needs is on its way. After that it shows its value,
+// or "N/A" when the answer did not come or cannot give one. A zero is shown only when it was counted.
+function withoutAnswer(path: string) {
+  return Object.fromEntries(Object.entries(fixture()).filter(([key]) => key !== path));
+}
+
+function waitingFields(page: Page) {
+  return page.locator('.stat-value, .detail-value, .mn-income-metrics strong').filter({ hasText: /^\.\.\.$/ });
+}
+
+test('when the statistics request fails, no field keeps waiting or shows a zero it did not count @smoke', async ({ page }) => {
+  await stubApi(page, withoutAnswer('/api/stats'));
+  await page.goto('/mining');
+  // The client asks once more, a second later, before it gives up.
+  await expect(detailRow(page, 'ROI (annual)')).toHaveText('N/A', { timeout: 15_000 });
+  await expect(waitingFields(page)).toHaveCount(0);
+  await expect(page.locator('.rewards-kpi--blocktime .stat-value')).toHaveText('N/A');
+  for (const label of ['Payback Period', 'AVG Reward Frequency', 'MN Reward / Block', 'Staking Bonus / Block', 'Total Supply']) {
+    await expect(detailRow(page, label)).toHaveText('N/A');
+  }
+  // What the other answers give is still shown.
+  await expect(detailRow(page, 'Required Collateral')).toHaveText('1,000 DFCN');
+  await expect(detailRow(page, 'Coins Locked (Online MN)')).toHaveText('100,000 DFCN');
+  await expect(detailRow(page, 'Masternodes (Total)')).toHaveText('120');
+  await expect(detailRow(page, 'Masternodes (Online)')).toHaveText('100');
+  await expect(detailRow(page, 'Masternodes (PoSe Banned)')).toHaveText('20');
+  await expect(page.locator('.rewards-kpi--mn .stat-value')).toHaveText('100');
+  await expect(page.locator('.mn-income-metrics')).toContainText('Locked collateral: 1,000 DFCN');
+});
+
+test('when the coin settings request fails, the fields that need them show N/A and the rest their values @smoke', async ({ page }) => {
+  await stubApi(page, withoutAnswer('/api/coin'));
+  await page.goto('/mining');
+  await expect(detailRow(page, 'Required Collateral')).toHaveText('N/A', { timeout: 15_000 });
+  await expect(waitingFields(page)).toHaveCount(0);
+  for (const label of ['ROI (annual)', 'Payback Period', 'Max Supply', 'Coins Locked (Online MN)']) {
+    await expect(detailRow(page, label)).toHaveText('N/A');
+  }
+  await expect(page.locator('.mn-income-metrics')).toContainText('Locked collateral: N/A');
+  await expect(page.locator('.rewards-income-card--monthly .stat-value')).toHaveText('N/A');
+  await expect(detailRow(page, 'AVG Reward Frequency')).toHaveText('Every 4h 10m');
+  await expect(detailRow(page, 'MN Reward / Block')).toHaveText('10.00 DFCN');
+  await expect(detailRow(page, 'Total Supply')).toHaveText('1,000,000 DFCN');
+  await expect(detailRow(page, 'Masternodes (PoSe Banned)')).toHaveText('20');
+});
+
+test('when the masternode list fails, the banned count is unknown, not zero @smoke', async ({ page }) => {
+  await stubApi(page, withoutAnswer('/api/masternodes/summary'));
+  await page.goto('/mining');
+  await expect(detailRow(page, 'Masternodes (PoSe Banned)')).toHaveText('N/A', { timeout: 15_000 });
+  await expect(waitingFields(page)).toHaveCount(0);
+  // The total is in the list only; the active count still comes from the statistics.
+  await expect(detailRow(page, 'Masternodes (Total)')).toHaveText('N/A');
+  await expect(detailRow(page, 'Masternodes (Online)')).toHaveText('100');
+  await expect(page.locator('.rewards-kpi--mn .stat-value')).toHaveText('100');
+  await expect(page.locator('.rewards-kpi--mn .rewards-kpi-meta')).toHaveCount(0);
+  await expect(detailRow(page, 'ROI (annual)')).toContainText('2102.40%');
+});
+
+test('a supply the server does not report is N/A, and the locked share is left out @smoke', async ({ page }) => {
+  await stubApi(page, {
+    ...fixture(),
+    '/api/stats': { success: true, data: { blockReward: 12, stakingReward: 2, avgBlockTime: 0, masternodes: 100, supply: { circulating: 0 } } },
+  });
+  await page.goto('/mining');
+  await expect(detailRow(page, 'Total Supply')).toHaveText('N/A');
+  await expect(detailRow(page, 'Coins Locked (Online MN)')).toHaveText('100,000 DFCN');
+  await expect(page.locator('.rewards-kpi--blocktime .stat-value')).toHaveText('N/A');
+});
+
+// While one answer is on its way, the fields that need it show "...", and the others their values.
+const ROWS_OF_ALL_ANSWERS = ['ROI (annual)', 'Payback Period', 'Coins Locked (Online MN)'];
+for (const held of [
+  {
+    name: 'statistics',
+    path: '/api/stats',
+    waiting: [...ROWS_OF_ALL_ANSWERS, 'AVG Reward Frequency', 'MN Reward / Block', 'Staking Bonus / Block', 'Total Supply', 'Masternodes (Online)'],
+    shown: { 'Required Collateral': '1,000 DFCN', 'Masternodes (Total)': '120', 'Masternodes (PoSe Banned)': '20' },
+    blockTime: '...',
+    onlineNodes: '...',
+    lockedCollateral: '1,000 DFCN',
+  },
+  {
+    name: 'coin settings',
+    path: '/api/coin',
+    waiting: [...ROWS_OF_ALL_ANSWERS, 'Max Supply', 'Required Collateral'],
+    shown: {
+      'AVG Reward Frequency': 'Every 4h 10m', 'MN Reward / Block': '10.00 DFCN', 'Total Supply': '1,000,000 DFCN',
+      'Masternodes (Total)': '120', 'Masternodes (Online)': '100', 'Masternodes (PoSe Banned)': '20',
+    },
+    blockTime: '150s',
+    onlineNodes: '100',
+    lockedCollateral: '...',
+  },
+  {
+    name: 'masternode list',
+    path: '/api/masternodes/summary',
+    waiting: [...ROWS_OF_ALL_ANSWERS, 'AVG Reward Frequency', 'Masternodes (Total)', 'Masternodes (Online)', 'Masternodes (PoSe Banned)'],
+    shown: { 'MN Reward / Block': '10.00 DFCN', 'Staking Bonus / Block': '2 DFCN', 'Total Supply': '1,000,000 DFCN', 'Required Collateral': '1,000 DFCN' },
+    blockTime: '150s',
+    onlineNodes: '...',
+    lockedCollateral: '1,000 DFCN',
+  },
+] as const) {
+  test(`while the answer with the ${held.name} is on its way, the fields that need it wait and the others show @smoke`, async ({ page }) => {
+    await stubApi(page, fixture());
+    let release: () => void = () => {};
+    const answerHeld = new Promise<void>((resolve) => { release = resolve; });
+    // Registered after stubApi, so it answers this request first, and only when released.
+    await page.route(`**${held.path}`, async (route) => {
+      await answerHeld;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture()[held.path]) });
+    });
+    await page.goto('/mining');
+    for (const [label, value] of Object.entries(held.shown)) {
+      await expect(detailRow(page, label), label).toHaveText(value);
+    }
+    for (const label of held.waiting) {
+      await expect(detailRow(page, label), label).toHaveText('...');
+    }
+    await expect(page.locator('.rewards-kpi--blocktime .stat-value')).toHaveText(held.blockTime);
+    await expect(page.locator('.rewards-kpi--mn .stat-value')).toHaveText(held.onlineNodes);
+    await expect(page.locator('.mn-income-metrics')).toContainText(`Locked collateral: ${held.lockedCollateral}`);
+
+    release();
+    await expect(detailRow(page, 'ROI (annual)')).toContainText('2102.40%');
+    await expect(waitingFields(page)).toHaveCount(0);
+    await expect(detailRow(page, 'Required Collateral')).toHaveText('1,000 DFCN');
+    await expect(detailRow(page, 'Masternodes (Total)')).toHaveText('120');
+    await expect(page.locator('.rewards-kpi--mn .stat-value')).toHaveText('100');
+  });
+}

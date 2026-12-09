@@ -17,7 +17,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCoin, fetchLatestBlocks, fetchMasternodeSummary, fetchStats } from '../services/api';
 import { useChartAnimation } from '../utils/chartAnimation';
@@ -48,6 +48,12 @@ const AXIS_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: '2-d
 const AXIS_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 const SHORT_WINDOW_SECONDS = 48 * 3600;
 
+/** "..." while a needed answer is on its way, then the value, or "N/A" when there is none. */
+function field(pending: boolean, value: ReactNode | null): ReactNode {
+  if (pending) return '...';
+  return value ?? 'N/A';
+}
+
 export default function MiningPage() {
   const isPageVisible = usePageVisibility();
   const chartAnimation = useChartAnimation();
@@ -58,10 +64,11 @@ export default function MiningPage() {
     staleTime: 45_000,
     refetchInterval: isPageVisible ? 90_000 : false,
   });
-  const { data: coin } = useQuery({
+  const coinQuery = useQuery({
     queryKey: ['coin'],
     queryFn: fetchCoin,
   });
+  const coin = coinQuery.data;
   const { data: blocks } = useQuery({
     queryKey: ['latest-blocks', 50],
     queryFn: () => fetchLatestBlocks(50),
@@ -112,8 +119,12 @@ export default function MiningPage() {
       ? collateral * priceUsd
       : null;
 
-  const ready = !loading && stats != null && coin != null;
-  const displayTotalMn = totalMn > 0 ? totalMn : hasOnlineMn ? onlineMn : 0;
+  const ready = stats != null && coin != null;
+  // A field waits only for the answers it needs: the statistics, the coin settings, the masternode
+  // counts (the list, or the active count in the statistics), or all of them for an estimate.
+  const coinPending = coinQuery.isLoading;
+  const nodesPending = loading || masternodesQuery.isLoading;
+  const estimatePending = coinPending || nodesPending;
   const [calculatorMnCount, setCalculatorMnCount] = useState(1);
 
   const [calculatorMode, setCalculatorMode] = useState<'existing' | 'new'>('existing');
@@ -163,9 +174,9 @@ export default function MiningPage() {
         <div className="stat-card rewards-kpi rewards-kpi--mn">
           <div className="stat-label"><HiOutlineServerStack /> Online Masternodes</div>
           <div className="stat-value">
-            {loading ? '...' : (hasOnlineMn ? formatNumber(onlineMn) : 'N/A')}
+            {field(nodesPending, hasOnlineMn ? formatNumber(onlineMn) : null)}
           </div>
-          {!loading && totalMn > 0 && (
+          {!nodesPending && totalMn > 0 && (
             <div className="rewards-kpi-meta">
               {formatNumber(totalMn)} total ({formatNumber(poseBannedMn)} PoSe banned)
             </div>
@@ -189,7 +200,7 @@ export default function MiningPage() {
         </div>
         <div className="stat-card rewards-kpi rewards-kpi--blocktime">
           <div className="stat-label"><HiOutlineClock /> Avg Block Time</div>
-          <div className="stat-value">{loading ? '...' : `${stats?.avgBlockTime || 0}s`}</div>
+          <div className="stat-value">{field(loading, stats?.avgBlockTime ? `${stats.avgBlockTime}s` : null)}</div>
           <div className="rewards-kpi-meta">7-day average</div>
         </div>
       </div>
@@ -258,7 +269,7 @@ export default function MiningPage() {
 
           <div className="mn-income-metrics">
             <span>
-              Locked collateral: <strong>{ready ? `${formatNumber(calculatorCollateralNeeded)} DFCN` : '...'}</strong>
+              Locked collateral: <strong>{field(coinPending, collateral > 0 ? `${formatNumber(calculatorCollateralNeeded)} DFCN` : null)}</strong>
             </span>
             <span>
               Portfolio value:{' '}
@@ -316,51 +327,31 @@ export default function MiningPage() {
             <div className="detail-row">
               <div className="detail-label">ROI (annual)</div>
               <div className="detail-value">
-                {ready
-                  ? roi > 0
-                    ? <><span className="value-highlight">{roi.toFixed(2)}%</span> /year</>
-                    : 'N/A'
-                  : '...'}
+                {field(estimatePending, roi > 0 ? <><span className="value-highlight">{roi.toFixed(2)}%</span> /year</> : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Payback Period</div>
               <div className="detail-value">
-                {ready
-                  ? paybackDays > 0
-                    ? <>{formatNumber(paybackDays)} days</>
-                    : 'N/A'
-                  : '...'}
+                {field(estimatePending, paybackDays > 0 ? `${formatNumber(paybackDays)} days` : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">AVG Reward Frequency</div>
               <div className="detail-value">
-                {ready
-                  ? avgRewardFreqSec > 0
-                    ? `Every ${formatDuration(avgRewardFreqSec)}`
-                    : 'N/A'
-                  : '...'}
+                {field(nodesPending, stats?.avgBlockTime && avgRewardFreqSec > 0 ? `Every ${formatDuration(avgRewardFreqSec)}` : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">MN Reward / Block</div>
               <div className="detail-value">
-                {ready
-                  ? mnRewardPerBlock > 0
-                    ? `${formatNumber(mnRewardPerBlock, 2)} DFCN`
-                    : 'N/A'
-                  : '...'}
+                {field(loading, mnRewardPerBlock > 0 ? `${formatNumber(mnRewardPerBlock, 2)} DFCN` : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Staking Bonus / Block</div>
               <div className="detail-value">
-                {ready
-                  ? mnRewardPerBlock > 0
-                    ? `${formatNumber(effectiveStakingReward)} DFCN`
-                    : 'N/A'
-                  : '...'}
+                {field(loading, mnRewardPerBlock > 0 ? `${formatNumber(effectiveStakingReward)} DFCN` : null)}
               </div>
             </div>
             <div className="detail-row">
@@ -394,59 +385,49 @@ export default function MiningPage() {
             <div className="detail-row">
               <div className="detail-label">Total Supply</div>
               <div className="detail-value">
-                {ready ? `${formatNumber(supply)} DFCN` : '...'}
+                {field(loading, supply > 0 ? `${formatNumber(supply)} DFCN` : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Max Supply</div>
               <div className="detail-value">
-                {coin
+                {field(coinPending, coin
                   ? coin.MAX_SUPPLY == null
                     ? 'Infinite (inflationary, fixed daily emission)'
                     : `${formatNumber(coin.MAX_SUPPLY)} DFCN`
-                  : '...'}
+                  : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Required Collateral</div>
               <div className="detail-value">
-                {coin ? `${formatNumber(collateral)} DFCN` : '...'}
+                {field(coinPending, collateral > 0 ? `${formatNumber(collateral)} DFCN` : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Coins Locked (Online MN)</div>
               <div className="detail-value">
-                {ready
-                  ? hasOnlineMn
-                    ? `${formatNumber(coinsLockedOnline)} DFCN (${coinsLockedOnlinePct.toFixed(1)}%)`
-                    : 'N/A'
-                  : '...'}
+                {field(estimatePending, coinsLockedOnline > 0
+                  ? `${formatNumber(coinsLockedOnline)} DFCN${coinsLockedOnlinePct > 0 ? ` (${coinsLockedOnlinePct.toFixed(1)}%)` : ''}`
+                  : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Masternodes (Total)</div>
               <div className="detail-value">
-                {ready
-                  ? displayTotalMn > 0
-                    ? formatNumber(displayTotalMn)
-                    : 'N/A'
-                  : '...'}
+                {field(masternodesQuery.isLoading, totalMn > 0 ? formatNumber(totalMn) : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Masternodes (Online)</div>
               <div className="detail-value">
-                {ready
-                  ? hasOnlineMn
-                    ? formatNumber(onlineMn)
-                    : 'N/A'
-                  : '...'}
+                {field(nodesPending, hasOnlineMn ? formatNumber(onlineMn) : null)}
               </div>
             </div>
             <div className="detail-row">
               <div className="detail-label">Masternodes (PoSe Banned)</div>
               <div className="detail-value">
-                {ready ? formatNumber(poseBannedMn) : '...'}
+                {field(masternodesQuery.isLoading, masternodesData ? formatNumber(poseBannedMn) : null)}
               </div>
             </div>
           </div>

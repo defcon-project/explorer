@@ -9,36 +9,48 @@ import {
   getErrorMessage,
   isNotFoundError,
   looksLikeDfcnAddress,
-  looksLikeTxid,
   retryFailedRequestOnce,
 } from '../components/flow/flowModel';
 import { addressPath, blockPath, txPath } from '../utils/routes';
 import './PageStyles.css';
 import '../components/flow/flow.css';
 
+/** The highest block height the search API looks up (server/src/routes/search.routes.ts). */
+const MAX_SEARCH_HEIGHT = 100_000_000;
+
+/**
+ * The page a query names without asking the search: a block height (digits only) or a
+ * well-formed address. Those pages ask the API themselves and say "not found" on their own.
+ * A 64-character hex value may be a block hash or a txid, so only a search answer can tell.
+ */
+function directPath(query: string): string | null {
+  if (/^\d+$/.test(query)) {
+    const height = Number(query);
+    return height <= MAX_SEARCH_HEIGHT ? blockPath(height) : null;
+  }
+  return looksLikeDfcnAddress(query) ? addressPath(query) : null;
+}
+
 /**
  * Resolves one query and replaces this history entry with the object's own page, so Back
- * returns to where the search started instead of bouncing through this page again.
+ * returns to where the search started instead of bouncing through this page again. Only a
+ * certain answer picks the page: when the search fails, the query stays here with a retry.
  */
 function SearchResolver({ query }: { query: string }) {
   const navigate = useNavigate();
+  const direct = directPath(query);
   const searchQuery = useQuery({
     queryKey: ['search', query],
     queryFn: () => fetchSearch(query),
     retry: retryFailedRequestOnce,
+    enabled: direct === null,
   });
   const result = searchQuery.isPlaceholderData ? undefined : searchQuery.data;
 
-  let target: string | null = null;
+  let target: string | null = direct;
   if (result?.type === 'block') target = blockPath(result.result.height);
   else if (result?.type === 'transaction') target = txPath(result.result.txid);
   else if (result?.type === 'address') target = addressPath(result.result.address);
-  else if (searchQuery.error) {
-    // The search index may not have it yet; a txid or address still has its own page, which
-    // asks the API directly and shows its own "not found" state.
-    if (looksLikeTxid(query)) target = txPath(query);
-    else if (looksLikeDfcnAddress(query)) target = addressPath(query);
-  }
 
   useEffect(() => {
     if (target) navigate(target, { replace: true });
@@ -77,6 +89,12 @@ function SearchResolver({ query }: { query: string }) {
       tone="danger"
       title="Search is not available right now"
       description={getErrorMessage(searchQuery.error, 'The search request failed.')}
+      action={
+        // While it runs, the query has no answer yet, so the page shows "Searching..." again.
+        <button type="button" className="btn btn-secondary" onClick={() => void searchQuery.refetch()}>
+          Try again
+        </button>
+      }
     />
   );
 }

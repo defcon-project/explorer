@@ -174,21 +174,111 @@ test('an address search opens the address page with its flows @smoke', async ({ 
   await expect(flow.locator('.searchv2-flow-node-type')).toHaveCount(0);
 });
 
-test('a txid or address the index does not know ends on that page\'s "not found" state @smoke', async ({ page }) => {
-  await stubApi(page, {
-    [`/api/address/${RECIPIENT}/txs`]: { success: true, data: [], pagination: { page: 1, limit: 8, total: 0, pages: 0 } },
-  });
-  await answerNotFound(page, ['/api/search', `/api/tx/${TXID}`, `/api/address/${RECIPIENT}`]);
+test('a 64-character value the index does not know stays on the search page as "no results" @smoke', async ({ page }) => {
+  // It may be a block hash or a txid; the transaction page reads the same index, so opening it
+  // would only guess the type.
+  await stubApi(page);
+  await answerNotFound(page, ['/api/search']);
+  const searches = countRequests(page, '/api/search');
   const txRequests = countRequests(page, `/api/tx/${TXID}`);
 
   await page.goto(`/search?q=${TXID}`);
-  await expect(page).toHaveURL(new RegExp(`/tx/${TXID}$`));
-  await expect(page.getByText('Transaction not found')).toBeVisible();
-  expect(txRequests.count).toBe(1); // a "not found" answer is not retried
+  await expect(page.getByText('No results found')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/search\\?q=${TXID}$`));
+  await expect(page.getByLabel('Search the chain')).toHaveValue(TXID);
+  expect(searches.count).toBe(1); // a "not found" answer is not retried
+  expect(txRequests.count).toBe(0);
+});
 
+test('a block height or a well-formed address opens its own page without a search request @smoke', async ({ page }) => {
+  await stubApi(page, {
+    '/api/block/123456': { success: true, data: block(123_456) },
+    '/api/block/123456/txs': { success: true, data: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
+    [`/api/address/${RECIPIENT}/txs`]: { success: true, data: [], pagination: { page: 1, limit: 8, total: 0, pages: 0 } },
+  });
+  await answerNotFound(page, ['/api/search', `/api/address/${RECIPIENT}`]);
+  const searches = countRequests(page, '/api/search');
+
+  await page.goto('/about');
+  const search = await openHeaderSearch(page);
+  await search.fill('123456');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/block\/123456$/);
+  await expect(page.getByRole('heading', { name: 'Block #123,456' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/about$/);
+
+  // Leading zeros name the same block.
+  await page.goto('/search?q=000123456');
+  await expect(page).toHaveURL(/\/block\/123456$/);
+
+  // An address the index does not know ends on the address page's own "not found" state.
   await page.goto(`/search?q=${RECIPIENT}`);
   await expect(page).toHaveURL(new RegExp(`/address/${RECIPIENT}$`));
   await expect(page.getByText('Address not found')).toBeVisible();
+  expect(searches.count).toBe(0);
+
+  // A number beyond any block height is no height: the search answers it.
+  await page.goto('/search?q=100000001');
+  await expect(page.getByText('No results found')).toBeVisible();
+  expect(searches.count).toBe(1);
+});
+
+test('a failing search keeps the value on the search page and offers to try again @smoke', async ({ page }) => {
+  await stubApi(page, {
+    '/api/block/123456': { success: true, data: block(123_456) },
+    '/api/block/123456/txs': { success: true, data: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
+  });
+  // The search service is unreachable, then answers 500, then finds the value: it was a block hash.
+  let service: 'unreachable' | 'failing' | 'up' = 'unreachable';
+  await page.route((url) => url.pathname === '/api/search', (route) => {
+    if (service === 'unreachable') return route.abort('connectionrefused');
+    if (service === 'failing') {
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Search failed' } }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(searchFound({ type: 'block', matchedBy: 'hash', result: { height: 123_456, hash: HASH } })),
+    });
+  });
+  const searches = countRequests(page, '/api/search');
+  const txRequests = countRequests(page, `/api/tx/${HASH}`);
+  const tryAgain = page.getByRole('button', { name: 'Try again' });
+
+  await page.goto('/');
+  const search = await openHeaderSearch(page);
+  await search.fill(HASH);
+  await search.press('Enter');
+
+  await expect(page.getByText('Search is not available right now')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/search\\?q=${HASH}$`));
+  await expect(page.getByLabel('Search the chain')).toHaveValue(HASH);
+  await expect(tryAgain).toBeEnabled();
+  expect(searches.count).toBe(2); // a failed request is tried once more before the page gives up
+
+  service = 'failing';
+  await tryAgain.click();
+  // The retry and its own second try (a second later) show the search as under way again.
+  await expect(page.getByText('Searching...')).toBeVisible();
+  await expect.poll(() => searches.count).toBe(4);
+  await expect(tryAgain).toBeVisible();
+  await expect(page.getByText('Search failed')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/search\\?q=${HASH}$`));
+
+  service = 'up';
+  await tryAgain.click();
+  await expect(page).toHaveURL(/\/block\/123456$/);
+  await expect(page.getByRole('heading', { name: 'Block #123,456' })).toBeVisible();
+  expect(txRequests.count).toBe(0);
+
+  // The search page gave way to the block, so Back returns to where the search started.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('no match, an invalid query and a failing search each say what happened @smoke', async ({ page }) => {

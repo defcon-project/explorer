@@ -274,6 +274,14 @@ export interface MarketSnapshotView {
     volume24h: number | null;
     marketCap: number | null;
   } | null;
+  /** The exchange the price comes from; null for an average over many markets. An older server sends none. */
+  exchange?: string | null;
+  /** What `price.usd` is quoted in, as BASE/QUOTE (`DFCN/USDT`). */
+  pair?: string | null;
+  /** Time of the newest trade on that market (ISO 8601); null when not known. */
+  lastTradeAt?: string | null;
+  /** When the server read this snapshot from the source. */
+  fetchedAt?: string | null;
 }
 
 export interface MarketHistoryPoint {

@@ -146,7 +146,7 @@ Amount fields outside /api/ai/*: fields ending in "Sat" (balanceSat, rewardSat, 
 
 ## Interpretation Rules for Agents
 1. Prefer on-chain explorer data over old prose docs when values conflict.
-2. Treat market USD metrics as optional.
+2. Treat market USD metrics as optional. In /api/market, price.usd is the last price of one exchange market (pair "DFCN/USDT" on exchange "Qutrade" by default); lastTradeAt is that market's newest trade, lastUpdatedAt the exchange's ticker time.
 3. Treat DAO and roadmap values as policy-level and potentially updatable.
 4. Use DFCN denomination unless user explicitly requests fiat conversion.
 

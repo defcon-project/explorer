@@ -16,6 +16,8 @@ import {
   formatCoin,
   formatNumber,
   formatSmallPrice,
+  formatUtcDateTime,
+  parseDate,
   truncateHash,
 } from '../utils/formatters';
 import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
@@ -388,6 +390,9 @@ export default function DashboardPage() {
   const priceUsd = typeof market?.price?.usd === 'number' ? market.price.usd : null;
   const priceChange24h = typeof market?.price?.change24h === 'number' ? market.price.change24h : null;
   const marketAge = formatMarketAge(market?.ageSeconds);
+  // The price is one market's last price: say which market and exchange, and when it last traded.
+  const marketLabel = market?.pair ? market.pair.replace('/', ' / ') : 'DFCN price';
+  const lastTrade = parseDate(market?.lastTradeAt);
   const stats = overview?.stats;
   const blocks = overview?.blocks ?? EMPTY_BLOCKS;
   const txs = overview?.txs ?? EMPTY_TXS;
@@ -448,7 +453,7 @@ export default function DashboardPage() {
       <section className="dashboard-hero" aria-label="Dashboard overview">
         <dl className="dashboard-metrics">
           <div className="dashboard-metric" aria-label="DFCN market snapshot">
-            <dt className="dashboard-metric-label">DFCN / USD</dt>
+            <dt className="dashboard-metric-label">{marketLabel}</dt>
             <dd className="dashboard-market-main">
               <strong className="dashboard-metric-value">
                 {marketLoading ? '...' : priceUsd != null ? `$${formatSmallPrice(priceUsd, 4)}` : 'N/A'}
@@ -460,6 +465,19 @@ export default function DashboardPage() {
                 </span>
               )}
             </dd>
+            {!marketLoading && priceUsd != null && market?.exchange && (
+              <dd className="dashboard-metric-note dashboard-market-source">
+                {market.exchange}
+                {lastTrade && (
+                  <>
+                    {' · last trade '}
+                    <time dateTime={lastTrade.toISOString()} title={formatUtcDateTime(lastTrade)}>
+                      {formatAge(Math.floor(lastTrade.getTime() / 1000))}
+                    </time>
+                  </>
+                )}
+              </dd>
+            )}
             {market?.freshness === 'stale' && (
               <dd className="dashboard-market-freshness">
                 <span role="status">Market data delayed{marketAge ? ` · ${marketAge} ago` : ''}</span>

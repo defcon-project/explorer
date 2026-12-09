@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
-import type { MarketHistoryApiResponse } from '@defcon/shared/dist/contracts';
+import { COIN } from '@defcon/shared';
+import type { MarketHistoryApiResponse, MarketSnapshotApiResponse } from '@defcon/shared/dist/contracts';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
 import { loadQutradeTrades } from '../services/qutradeTrades.service';
@@ -15,27 +16,18 @@ const router = Router();
 const MARKET_CACHE_TTL_MS = Math.max(5, Math.max(config.cache.ttlSeconds, 0)) * 1000;
 const MARKET_STALE_MAX_MS = Math.max(MARKET_CACHE_TTL_MS * 4, 60_000);
 const MARKET_STALE_AFTER_MS = 10 * 60 * 1000;
+/** The last trade is looked for in this many days of the trade list (the default history period). */
+const LAST_TRADE_WINDOW_DAYS = 30;
+/** How old the kept trades may be before the snapshot asks the exchange for newer ones. */
+const LAST_TRADE_MAX_AGE_MS = 60_000;
+/** The snapshot does not wait longer for the trade list (it may be busy with a long history load). */
+const LAST_TRADE_WAIT_MS = 5_000;
+const QUTRADE_NAME = 'Qutrade';
 
 type MarketSource = 'coingecko' | 'qutrade';
 type MarketFreshness = 'fresh' | 'stale' | 'unknown';
 
-type MarketSnapshotPayload = {
-  success: true;
-  data: {
-    available: boolean;
-    source: MarketSource | null;
-    lastUpdatedAt: string | null;
-    freshness: MarketFreshness;
-    ageSeconds: number | null;
-    price: {
-      usd: number | null;
-      btc: number | null;
-      change24h: number | null;
-      volume24h: number | null;
-      marketCap: number | null;
-    } | null;
-  };
-};
+type MarketSnapshotPayload = MarketSnapshotApiResponse;
 
 type MarketHistoryPayload = MarketHistoryApiResponse;
 type MarketHistoryPoint = MarketHistoryPayload['data']['points'][number];
@@ -117,6 +109,10 @@ function snapshotUnavailable(source: MarketSource | null): MarketSnapshotPayload
       freshness: 'unknown',
       ageSeconds: null,
       price: null,
+      exchange: null,
+      pair: null,
+      lastTradeAt: null,
+      fetchedAt: null,
     },
   };
 }
@@ -211,6 +207,8 @@ function getSnapshotCacheKey(source: MarketSource): string | null {
       config.market.qutradeApiBaseUrl,
       config.market.qutradePairUsdt,
       config.market.qutradePairBtc,
+      // The last trade comes from the v2 trade list.
+      config.market.qutradeApiV2BaseUrl,
     ].join(':');
   }
 
@@ -254,6 +252,7 @@ async function fetchCoingeckoSnapshot(): Promise<MarketSnapshotPayload> {
   if (!snap) return snapshotUnavailable('coingecko');
 
   const lastUpdatedAt = snap?.last_updated_at ? new Date(snap.last_updated_at * 1000).toISOString() : null;
+  const usd = toFiniteNumber(snap?.usd);
   return {
     success: true,
     data: {
@@ -262,14 +261,61 @@ async function fetchCoingeckoSnapshot(): Promise<MarketSnapshotPayload> {
       lastUpdatedAt,
       ...resolveMarketFreshness(lastUpdatedAt),
       price: {
-        usd: toFiniteNumber(snap?.usd),
+        usd,
         btc: toFiniteNumber(snap?.btc),
         change24h: toFiniteNumber(snap?.usd_24h_change),
         volume24h: toFiniteNumber(snap?.usd_24h_vol),
         marketCap: toFiniteNumber(snap?.usd_market_cap),
       },
+      // An average over many markets: no one exchange, market or trade list.
+      exchange: null,
+      pair: usd != null ? `${COIN.TICKER}/USD` : null,
+      lastTradeAt: null,
+      fetchedAt: new Date().toISOString(),
     },
   };
+}
+
+/** `dfcn_usdt` as people write a market: `DFCN/USDT`. */
+function displayPair(pairKey: string): string {
+  return pairKey.toUpperCase().replace('_', '/');
+}
+
+/**
+ * Time of the newest trade on a Qutrade market in the last 30 days, from the v2 trade list that
+ * the price history also reads (the trades are kept in memory and shared). Null when it is not
+ * known in time; never throws.
+ */
+async function readQutradeLastTradeAt(pairKey: string): Promise<string | null> {
+  const baseUrl = config.market.qutradeApiV2BaseUrl;
+  if (!baseUrl || !pairKey) return null;
+
+  const lookup = loadQutradeTrades({
+    baseUrl,
+    // The v2 API writes its markets in capitals and rejects any other spelling.
+    pair: pairKey.toUpperCase(),
+    fromSec: Math.floor(Date.now() / 1000) - LAST_TRADE_WINDOW_DAYS * 86_400,
+    maxAgeMs: LAST_TRADE_MAX_AGE_MS,
+  })
+    .then(({ trades }) => {
+      const newest = trades[trades.length - 1];
+      return newest ? new Date(newest.timestamp * 1000).toISOString() : null;
+    })
+    .catch((error: unknown) => {
+      logger.debug('Could not read the last Qutrade trade:', error);
+      return null;
+    });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), LAST_TRADE_WAIT_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([lookup, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchCoingeckoHistory(days: number): Promise<MarketHistoryPayload> {
@@ -317,10 +363,13 @@ async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
 
   if (!baseUrl || pairs.length === 0) return snapshotUnavailable('qutrade');
 
+  // Asked alongside the ticker; it settles to null on its own and never throws.
+  const lastTradeAtLookup = readQutradeLastTradeAt(pairUsdt);
   const { data } = await axios.get(`${baseUrl}/market_data/`, {
     params: { pair: pairs.join(',') },
     timeout: 15000,
   });
+  const fetchedAt = new Date().toISOString();
 
   const tickers = parseQutradeTickerMap(data);
   const usdtTicker = tickers[pairUsdt];
@@ -346,6 +395,8 @@ async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
     .filter((value): value is number => value != null)
     .sort((a, b) => b - a)[0];
   const lastUpdatedAt = typeof updatedMs === 'number' ? new Date(updatedMs).toISOString() : null;
+  // The USD price is the last price of the USDT market, so the pair and the last trade are that market's.
+  const lastTradeAt = usd != null ? await lastTradeAtLookup : null;
 
   return {
     success: true,
@@ -361,6 +412,10 @@ async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
         volume24h,
         marketCap: null,
       },
+      exchange: QUTRADE_NAME,
+      pair: usd != null ? displayPair(pairUsdt) : null,
+      lastTradeAt,
+      fetchedAt,
     },
   };
 }

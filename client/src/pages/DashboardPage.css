@@ -622,6 +622,23 @@
   color: var(--text-subtle);
 }
 
+/* A list or chart whose data did not arrive: the text and a button to ask again. */
+.dashboard-unavailable {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.dashboard-unavailable p {
+  margin: 0;
+}
+
+/* Above the lists while the rows on screen could not be refreshed: a slim notice, not a tall panel. */
+.state-panel.dashboard-stale-notice {
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
 .reward-chip {
   display: inline-flex;
   align-items: center;

@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { renderBootData } from '../../server/src/utils/bootData';
 import { stubApi } from './apiStub';
 
 // The home page's Live Flow chart: blocks and transactions per UTC hour on one shared axis, the hour
 // that is still counting drawn lighter and named, a tooltip per hour, every number also listed in a
-// table, and Recharts loaded only for the chart, after the rest of the page.
+// table, and Recharts loaded only for the chart, when the visitor comes near its card.
 
 // A browser in Budapest (UTC+2 in September): its local hours would be two hours ahead.
 test.use({ timezoneId: 'Europe/Budapest' });
@@ -33,12 +34,14 @@ const FLOW = flow();
 const INDEX_05 = FLOW.findIndex((point) => point.hour.endsWith('T05:00:00Z'));
 const INDEX_11 = FLOW.findIndex((point) => point.hour.endsWith('T11:00:00Z'));
 
-async function openHome(page: Page, now: Date, points = FLOW) {
+async function openHome(page: Page, now: Date, points = FLOW, goToChart = true) {
   // A running clock from `now`: a frozen Date.now stops the chart's throttled mouse handler after
   // its first call, which no real browser does.
   await page.clock.install({ time: now });
   await stubApi(page, { '/api/dashboard/overview': { success: true, data: { stats: { flow24h: points }, blocks: [], txs: [] } } });
   await page.goto('/');
+  // The chart's code is asked for when the visitor comes near its card.
+  if (goToChart) await page.locator('.flow-card').scrollIntoViewIfNeeded();
 }
 
 const chart = (page: Page) => page.locator('.flow-chart');
@@ -193,13 +196,137 @@ test('the chart loads after the rest of the home page @smoke', async ({ page }) 
   await expect(page.locator('.flow-chart-loading')).toHaveCount(0);
 });
 
+// Ten rows in each list: on a low window the chart's card then starts well below the fold.
+const LIST_TIP = 170_000;
+const blockRow = (n: number) => ({
+  hash: `${LIST_TIP - n}`.padStart(64, 'b'), height: LIST_TIP - n, time: LAST_HOUR - n * 150, nTx: 1, confirmations: n + 1,
+  reward: 10_500, minedBy: 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ', producer: { address: 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf', kind: 'staker' }, size: 300,
+});
+const txRow = (n: number) => ({
+  txid: `${n}`.padStart(64, 'c'), blockheight: LIST_TIP - n, blocktime: LAST_HOUR - n * 150, confirmations: n + 1,
+  totalValueOut: 12.5, isCoinbase: false, vin: [{ address: 'D8e1nUDayNHvXSYZPv1QECNcSgCxgsXw9d' }],
+  vout: [{ value: 12.5, scriptPubKey: { type: 'pubkeyhash', addresses: ['D9NofFTND226dT475V33QaHU9LKHK7UwVe'] } }],
+});
+const OVERVIEW_WITH_ROWS = {
+  stats: { flow24h: FLOW },
+  blocks: Array.from({ length: 10 }, (_, n) => blockRow(n)),
+  txs: Array.from({ length: 10 }, (_, n) => txRow(n)),
+};
+const LOW_WINDOW = 500;
+// How far below the window the card still counts as near (useNearViewport's default).
+const NEAR_MARGIN = 200;
+
+/** Notes every request for the chart's code. */
+function watchChartRequests(page: Page) {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (/\/assets\/LiveFlowChart-[^/]*\.js$/.test(new URL(request.url()).pathname)) requests.push(request.url());
+  });
+  return requests;
+}
+
+/**
+ * A low window, the test's clock, and an overview with full lists that is answered only when the
+ * returned function is called.
+ */
+async function prepareLowHome(page: Page) {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: LOW_WINDOW });
+  await page.clock.install({ time: IN_LAST_HOUR });
+  await stubApi(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route((url) => url.pathname === '/api/dashboard/overview', async (route) => {
+    await held;
+    await route.fulfill({ json: { success: true, data: OVERVIEW_WITH_ROWS } });
+  });
+  return answer;
+}
+
+// A request the page starts reaches the listener a moment later; give it that moment before saying none came.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+/** With the rows on the page, the card is further below the window than counts as near, and the chart's code is not asked for. */
+async function expectChartLeftAlone(page: Page, chartRequests: string[]) {
+  await expect(page.locator('.latest-item-shell')).toHaveCount(10);
+  const top = (await page.locator('.flow-card').boundingBox())!.y;
+  expect(top).toBeGreaterThan(page.viewportSize()!.height + NEAR_MARGIN);
+  await page.clock.runFor(1_000);
+  await settle();
+  expect(chartRequests).toEqual([]);
+  await expect(page.locator('.recharts-wrapper')).toHaveCount(0);
+}
+
+/** Going to the card brings the chart, with one request for its code. */
+async function expectChartOnComingNear(page: Page, chartRequests: string[]) {
+  await page.locator('.flow-card').scrollIntoViewIfNeeded();
+  await expect(chart(page).locator('.recharts-surface')).toBeVisible();
+  expect(chartRequests).toHaveLength(1);
+  await expect(page.locator('.flow-kpi').filter({ hasText: 'Blocks (24h)' }).locator('strong')).toHaveText('568');
+}
+
+test('the chart is not downloaded until the visitor comes near its card @smoke', async ({ page }) => {
+  const chartRequests = watchChartRequests(page);
+  const answer = await prepareLowHome(page);
+  // As the production server sends the page: the overview is in it, so the rows are there from the
+  // first render. The page's own request for a fresh overview is answered later.
+  await page.route((url) => url.pathname === '/', async (route) => {
+    const response = await route.fetch();
+    const boot = renderBootData({ dashboardOverview: OVERVIEW_WITH_ROWS });
+    await route.fulfill({ response, body: (await response.text()).replace('</head>', `${boot}</head>`) });
+  });
+  await page.goto('/');
+
+  await expectChartLeftAlone(page, chartRequests);
+  answer();
+  await expectChartLeftAlone(page, chartRequests);
+  await expectChartOnComingNear(page, chartRequests);
+});
+
+test('a page still waiting for its rows does not take the chart for near @smoke', async ({ page }) => {
+  const chartRequests = watchChartRequests(page);
+  const answer = await prepareLowHome(page);
+  await page.goto('/');
+
+  // Without its rows the page is short. The window is made just high enough to have the chart's
+  // card at its lower edge or inside it: near by any measure.
+  await expect(page.getByText('Loading blocks...')).toBeVisible();
+  const shortTop = Math.ceil((await page.locator('.flow-card').boundingBox())!.y);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: Math.max(LOW_WINDOW, shortTop) });
+  await settle();
+  expect(chartRequests).toEqual([]);
+
+  // The rows arrive and push the card away. It was not being watched while the page was short.
+  answer();
+  await expectChartLeftAlone(page, chartRequests);
+  await expectChartOnComingNear(page, chartRequests);
+});
+
+test('a browser that cannot watch for the card coming near loads the chart with the page @smoke', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+  const chartRequests = watchChartRequests(page);
+  const answer = await prepareLowHome(page);
+  answer();
+  await page.goto('/');
+  await expect(page.locator('.latest-item-shell')).toHaveCount(10);
+
+  await expect.poll(() => chartRequests.length).toBe(1);
+  await expect(chart(page).locator('.recharts-surface')).toBeAttached();
+});
+
 test('a chart that cannot load leaves the rest of the home page working @smoke', async ({ page }) => {
   await page.route('**/assets/LiveFlowChart-*.js', (route) => route.abort());
-  await openHome(page, IN_LAST_HOUR);
+  await openHome(page, IN_LAST_HOUR, FLOW, false);
 
   // A missing chunk reloads the tab once (as a page chunk does); still missing, the card says so.
+  // The reload comes when the chart's code is asked for, which can be while the test is on its way
+  // to the card: go there again until the page has settled.
   const card = page.locator('.flow-card');
-  await expect(card.getByRole('alert')).toContainText('The chart could not be loaded');
+  await expect(async () => {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByRole('alert')).toContainText('The chart could not be loaded', { timeout: 1_000 });
+  }).toPass();
   await expect(card.getByRole('button', { name: 'Reload page' })).toBeVisible();
   await expect(page.locator('.flow-kpi').filter({ hasText: 'Blocks (24h)' }).locator('strong')).toHaveText('568');
   await card.locator('.flow-table summary').click();

@@ -69,17 +69,10 @@ export default defineConfig({
               return 'query';
             }
 
-            // Bubblemaps 3D stack is heavy and route-specific.
-            if (
-              id.includes('/react-force-graph-2d/') ||
-              id.includes('\\react-force-graph-2d\\') ||
-              id.includes('/three/') ||
-              id.includes('\\three\\') ||
-              id.includes('/3d-force-graph/') ||
-              id.includes('\\3d-force-graph\\')
-            ) {
-              return 'forcegraph';
-            }
+            // No named chunk for the Bubblemaps graph library: a named chunk takes every module the
+            // library imports, and the home page's chart shares some of them (the d3 scales), so
+            // the chart would download the whole graph library. Left alone, the build puts what
+            // both use into a chunk of its own, and each page loads only what it imports.
           }
           return undefined;
         },

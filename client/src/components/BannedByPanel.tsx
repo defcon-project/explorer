@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { BanAttributionProof } from '@defcon/shared/dist/contracts';
-import { fetchBanAttribution, fetchBanObservations } from '../services/api';
+import { fetchBanAttribution, fetchBanObservations } from '../services/validatedApi';
 import TimeText from './ui/TimeText';
 import './BannedByPanel.css';
 

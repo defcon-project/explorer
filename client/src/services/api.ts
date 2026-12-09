@@ -1,13 +1,5 @@
 import axios from 'axios';
 import type { OperatorDiagnosisData } from '@defcon/shared/dist/contracts';
-import {
-  banAttributionApiResponseSchema,
-  poseObservedEventsApiResponseSchema,
-  dnsSeederNodesApiResponseSchema,
-  masternodeDetailApiResponseSchema,
-  masternodeNodeEventsApiResponseSchema,
-} from '@defcon/shared';
-import type { BanAttributionQuery, BanAttributionProof } from '@defcon/shared/dist/contracts';
 import type {
   ActiveMasternodeVersionsView,
   AddressBalanceView,
@@ -55,27 +47,6 @@ import type { PoseChainData } from '@defcon/shared/dist/contracts';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-export async function fetchBanAttribution(params: BanAttributionQuery) {
-  const { data } = await api.get('/v1/masternodes/ban-attribution', { params });
-  const result = banAttributionApiResponseSchema.parse(data).data;
-  if (result.proTxHash !== params.proTxHash || result.banHeight !== params.banHeight) throw new Error('Ban identity mismatch');
-  return result;
-}
-
-export async function fetchBanObservations(proof: BanAttributionProof, page: number) {
-  const { data } = await api.get('/v1/network-noise/pose-events', { params: {
-    proTxHash: proof.proTxHash, eventBlockHeight: proof.blockHeight, eventBlockHash: proof.blockHash,
-    quorumType: proof.quorumType, quorumHash: proof.quorumHash, hours: 8760, limit: 20, page,
-  } });
-  const result = poseObservedEventsApiResponseSchema.parse(data).data;
-  if (result.page !== page || result.limit !== 20) throw new Error('Observation page mismatch');
-  if (result.events.some(e => e.proTxHash !== proof.proTxHash || e.eventBlockHeight !== proof.blockHeight
-    || e.eventBlockHash !== proof.blockHash || e.quorumType !== proof.quorumType || e.quorumHash !== proof.quorumHash)) {
-    throw new Error('Observation anchor mismatch');
-  }
-  return result;
-}
-
 export async function fetchPoseChainSummary(params: { hours: number; since?: string; fromHeight?: number }): Promise<PoseChainData> {
   const { data } = await api.get<ApiEnvelope<PoseChainData>>('/v1/masternodes/pose-chain', { params: { ...params, limit: 1 } });
   if (!data.success || !data.data) throw new Error('Ban attribution unavailable');
@@ -85,38 +56,6 @@ export async function fetchPoseChainSummary(params: { hours: number; since?: str
 /** The request reached the API and it answered that the item does not exist. */
 export function isNotFoundError(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
-}
-
-/**
- * One masternode registration by proTxHash, or null when the snapshot does not list it (404).
- * The answer must name the same registration.
- */
-export async function fetchMasternodeDetail(proTxHash: string) {
-  const wanted = proTxHash.toLowerCase();
-  try {
-    const { data } = await api.get(`/v1/masternodes/${encodeURIComponent(wanted)}`);
-    const parsed = masternodeDetailApiResponseSchema.safeParse(data);
-    if (!parsed.success) throw new Error('The masternode answer could not be read');
-    const node = parsed.data.data;
-    if ((node.proTxHash ?? '').toLowerCase() !== wanted) throw new Error('Masternode identity mismatch');
-    return node;
-  } catch (error) {
-    if (isNotFoundError(error)) return null;
-    throw error;
-  }
-}
-
-/**
- * The stored events of one node id (its collateral outpoint), newest first. Every event must
- * belong to that node id; which of them belong to one registration is decided by the caller.
- */
-export async function fetchMasternodeNodeEvents(nodeId: string, limit = 50) {
-  const { data } = await api.get(`/v1/masternodes/${encodeURIComponent(nodeId)}/events`, { params: { limit } });
-  const parsed = masternodeNodeEventsApiResponseSchema.safeParse(data);
-  if (!parsed.success) throw new Error('The masternode events could not be read');
-  const events = parsed.data.data;
-  if (events.some((event) => event.nodeId !== nodeId)) throw new Error('Masternode event identity mismatch');
-  return events;
 }
 
 export async function fetchActiveMasternodeVersions() {
@@ -306,15 +245,6 @@ export async function fetchSeedNodes() {
     params: { t: Date.now() },
   });
   return data.data;
-}
-
-export async function fetchDnsSeederNodes() {
-  // DNS seeder snapshots may change independently of the SPA bundle. Always
-  // bypass browser/CDN response caches; the API still coalesces upstream work.
-  const { data } = await api.get('/network/dns-seeder-nodes', {
-    params: { t: Date.now() },
-  });
-  return dnsSeederNodesApiResponseSchema.parse(data);
 }
 
 export async function fetchPreReleaseNodes() {

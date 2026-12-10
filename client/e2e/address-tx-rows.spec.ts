@@ -113,15 +113,16 @@ test('a stake and a block reward carry the same label on both pages, and a trans
   // Without an address to look from, the payments are plain transfers.
   for (const [txid, label] of [[STAKE, 'Stake'], [REWARD, 'Reward'], [SELF, 'Transfer'], [MEMO, 'Transfer'], [BURN, 'Transfer']] as const) {
     await page.goto(`/tx/${txid}`);
-    await expect(page.locator('.searchv2-flow-meta .badge').first()).toHaveText(label);
-    const details = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Details' }) });
-    await expect(details.locator('.detail-row').filter({ hasText: 'Type' }).locator('.badge')).toHaveText(label);
+    // The type is said once, beside the heading.
+    await expect(page.locator('.tx-head-title .badge')).toHaveText([label]);
   }
 
-  // The empty first output reads the same on the transaction page and in the address page's flow.
+  // The stake's empty first output: the transaction page names it a stake marker and keeps its
+  // script type in the technical details; the address page's flow shows the script type.
   await page.goto(`/tx/${STAKE}`);
-  const txOutputs = page.locator('.searchv2-flow-card .searchv2-flow-column').nth(1);
-  await expect(txOutputs.locator('.searchv2-flow-node').first()).toContainText('nonstandard');
+  await expect(page.locator('.tx-io-table tbody tr').nth(1).locator('.tx-io-target')).toHaveText('Stake marker');
+  await page.getByText('Technical details').click();
+  await expect(page.locator('.tx-technical-items').first().locator('li').first()).toHaveText('Output #0 nonstandard');
   await page.goto(`/address/${STAKER}`);
   const stakeRow = page.locator('.address-tx-row').first();
   await stakeRow.getByRole('button', { name: /^Show the flow of transaction/ }).click();

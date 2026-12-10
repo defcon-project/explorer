@@ -93,27 +93,23 @@ test('the header search opens the transaction page, its links are direct, and Ba
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/tx/${TXID}$`));
 
   // Every input and output, each linked to its own address page, and the block by height.
-  await expect(page.locator(`.searchv2-flow-card a[href="/address/${SENDER}"]`)).toHaveCount(2);
-  await expect(page.locator(`.searchv2-flow-card a[href="/address/${RECIPIENT}"]`)).toHaveCount(1);
-  await expect(page.locator('a[href="/block/123456"]').first()).toBeVisible();
+  await expect(page.locator(`.tx-io-table a[href="/address/${SENDER}"]`)).toHaveCount(2);
+  await expect(page.locator(`.tx-io-table a[href="/address/${RECIPIENT}"]`)).toHaveCount(1);
+  await expect(page.locator('.tx-facts a[href="/block/123456"]')).toBeVisible();
   await expect(page.locator('a[href*="searchv2"], a[href^="/search"]')).toHaveCount(0);
-  // On a phone the long txid wraps inside the card instead of running off the screen.
-  const headerFitsCard = await page.locator('.searchv2-flow-card').first().evaluate((card) => {
-    const right = card.getBoundingClientRect().right;
-    return [...card.querySelectorAll('.searchv2-flow-hashline a, .searchv2-flow-meta')]
-      .every((element) => element.getBoundingClientRect().right <= right + 0.5);
-  });
-  expect(headerFitsCard).toBe(true);
+  // On a phone the long txid wraps instead of running off the screen or being cut off. (Measured on
+  // the elements: the main area's `content-visibility: auto` keeps the document from growing wider.)
+  await expect(page.locator('.tx-id-value')).toHaveText(TXID);
+  expect(await page.locator('.tx-id-value').evaluate((id) =>
+    id.scrollWidth <= id.clientWidth + 1 && id.getBoundingClientRect().right <= window.innerWidth + 1)).toBe(true);
+  expect(await page.locator('.tx-page').evaluate((root) => [...root.querySelectorAll('*')]
+    .every((element) => element.getBoundingClientRect().right <= window.innerWidth + 1))).toBe(true);
+  await expect(page.locator('.tx-confirmations')).toHaveText('3 confirmations');
 
-  // Each output keeps its script type, as on the old transaction page.
-  const outputs = page.locator('.searchv2-flow-card .searchv2-flow-column').nth(1);
-  await expect(outputs.locator('.searchv2-flow-node-type')).toHaveText(['pubkeyhash', 'pubkey']);
-
-  // What the flow view does not show stays in the details block.
-  const details = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Details' }) });
-  await expect(details.locator('.detail-row').filter({ hasText: 'Size' })).toContainText('225 B');
-  await expect(details.locator('.detail-row').filter({ hasText: 'Confirmations' })).toContainText('3');
-  await expect(details.locator('.detail-row').filter({ hasText: 'TX Hash' })).toContainText(TXID);
+  // Each output keeps its script type, and the size is there, in the technical details.
+  await page.getByText('Technical details').click();
+  await expect(page.locator('.tx-technical-items').first().locator('li')).toHaveText(['Output #0 pubkeyhash', 'Output #1 pubkey']);
+  await expect(page.locator('.tx-technical-list div').filter({ hasText: 'Size' }).locator('dd')).toHaveText('225 B');
 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);

@@ -14,7 +14,7 @@ import './flow.css';
 
 const DEFAULT_PREVIEW_LIMIT = 4;
 
-function FlowNode({ entry, showScriptType }: { entry: FlowEntry; showScriptType: boolean }) {
+function FlowNode({ entry }: { entry: FlowEntry }) {
   const href = typeof entry.href === 'string' ? entry.href : entry.address ? addressPath(entry.address) : null;
 
   return (
@@ -31,10 +31,6 @@ function FlowNode({ entry, showScriptType }: { entry: FlowEntry; showScriptType:
       ) : (
         <span className="searchv2-flow-node-address">{entry.label}</span>
       )}
-      {/* Without an address the label already is the script type. */}
-      {showScriptType && entry.address && entry.scriptType && (
-        <span className="searchv2-flow-node-type">{entry.scriptType}</span>
-      )}
       {entry.isFocus && <span className="searchv2-flow-node-tag">matched address</span>}
     </div>
   );
@@ -46,8 +42,6 @@ interface FlowCardProps {
   focusAddress?: string;
   /** How many inputs and outputs to list before a "+N more" line; the transaction page lists all. */
   previewLimit?: number;
-  /** Show each output's script type under its address, as the full transaction page does. */
-  showScriptType?: boolean;
   /** The txid, label, block and time line; off when the card opens inside an address-page row that already shows them. */
   showHeader?: boolean;
 }
@@ -56,7 +50,6 @@ export default function FlowCard({
   tx,
   focusAddress,
   previewLimit = DEFAULT_PREVIEW_LIMIT,
-  showScriptType = false,
   showHeader = true,
 }: FlowCardProps) {
   const inputs = buildInputEntries(tx, focusAddress);
@@ -120,7 +113,6 @@ export default function FlowCard({
             {inputs.slice(0, previewLimit).map((entry) => (
               <FlowNode
                 key={entry.key}
-                showScriptType={showScriptType}
                 entry={{
                   ...entry,
                   href: resolveFlowAddressHref(entry.address, entry.isFocus),
@@ -148,7 +140,6 @@ export default function FlowCard({
             {outputs.slice(0, previewLimit).map((entry) => (
               <FlowNode
                 key={entry.key}
-                showScriptType={showScriptType}
                 entry={{
                   ...entry,
                   href: resolveFlowAddressHref(entry.address, entry.isFocus),

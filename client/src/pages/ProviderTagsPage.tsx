@@ -334,7 +334,7 @@ export default function ProviderTagsPage() {
                 Submit CIDR-to-provider mapping for review. It becomes active only after admin approval.
               </p>
               <p className="mn-modal-subtitle">Required fields: CIDR and Provider. All other fields are optional.</p>
-              <form className="mn-submit-form" onSubmit={handleSubmitProviderTag}>
+              <form className="mn-submit-form" action="/provider-tags" onSubmit={handleSubmitProviderTag}>
                 <label className="mn-form-field">
                   <span>CIDR *</span>
                   <input
@@ -422,7 +422,7 @@ export default function ProviderTagsPage() {
               <p className="mn-modal-subtitle">
                 Paste one IP, IP:port, or CIDR per line. Plain IPs will be stored as /32.
               </p>
-              <form className="mn-submit-form mn-submit-form-bulk" onSubmit={handleSubmitProviderTagsBulk}>
+              <form className="mn-submit-form mn-submit-form-bulk" action="/provider-tags" onSubmit={handleSubmitProviderTagsBulk}>
                 <label className="mn-form-field">
                   <span>Provider Name *</span>
                   <input

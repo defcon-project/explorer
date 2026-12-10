@@ -34,6 +34,9 @@ const HeaderSearch = forwardRef<HTMLInputElement, HeaderSearchProps>(function He
     <form
       id="header-search"
       role="search"
+      // An explicit action: analytics reports a form by its action, which otherwise is the address
+      // bar with the object being viewed. Submitting stays in the app (handleSubmit).
+      action="/search"
       className={`header-search search-container ${open ? 'open' : ''}`}
       onSubmit={handleSubmit}
     >

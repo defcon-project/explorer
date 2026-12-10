@@ -1,0 +1,217 @@
+.about-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* The introduction and its two buttons share a row where there is room. */
+.about-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
+.about-intro-text {
+  flex: 1 1 26rem;
+  min-width: 0;
+}
+
+/* The title block is the site's page header; here the row around it sets the space below. */
+.about-intro .page-header {
+  margin-bottom: 0;
+}
+
+.about-lead {
+  margin-top: 10px;
+  max-width: 64ch;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.about-intro-actions {
+  flex: 0 1 auto;
+}
+
+.about-section-title {
+  margin-bottom: 12px;
+  color: var(--text);
+  font-size: 1.05rem;
+}
+
+/* Four facts in a row; two by two on a phone. */
+.about-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.about-fact {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.about-fact dt {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.about-fact dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+/* The genesis date is a fact like the other three, and also the way to block 0. */
+.about-fact-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.about-fact-link:hover {
+  text-decoration: underline;
+}
+
+.about-supply {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.about-supply strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.about-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.about-tasks,
+.about-resource-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-task-link,
+.about-resource-link {
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.about-task-link:hover,
+.about-resource-link:hover {
+  text-decoration: underline;
+}
+
+.about-tasks p,
+.about-resource-note {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.about-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+}
+
+.about-source dt {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.about-source dd {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.about-price-source {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.about-source-note {
+  display: block;
+}
+
+/* The wallet and the documents get the wider card, the community links the narrower one. */
+.about-resources {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.about-group-title {
+  margin-bottom: 12px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.about-resource {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.about-resource-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+}
+
+.about-resource-link svg {
+  flex: none;
+  font-size: 0.9em;
+}
+
+@media (max-width: 768px) {
+  .about-page {
+    gap: 22px;
+  }
+
+  .about-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .about-columns,
+  .about-resources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .about-fact {
+    padding: 12px;
+  }
+
+  .about-fact dd {
+    font-size: 1rem;
+  }
+}

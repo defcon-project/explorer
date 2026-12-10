@@ -420,12 +420,27 @@ async function fetchQutradeSnapshot(): Promise<MarketSnapshotPayload> {
   };
 }
 
+let warnedHistoryPair: string | null = null;
+
+/** A setting that keeps the history empty is said once per value, not on every request. */
+function warnNonUsdtHistoryPairOnce(pair: string): void {
+  if (warnedHistoryPair === pair) return;
+  warnedHistoryPair = pair;
+  logger.warn(
+    `QUTRADE_HISTORY_PAIR is ${pair}, not a USDT market: the price history stays unavailable, ` +
+      'because its prices are published in USD.'
+  );
+}
+
 async function fetchQutradeHistory(days: number): Promise<MarketHistoryPayload> {
   const baseUrl = config.market.qutradeApiV2BaseUrl;
   const pair = normalizePairKey(config.market.qutradeHistoryPair);
   if (!baseUrl || !pair) return historyUnavailable('qutrade', days);
   // Prices are published as USD: only a USDT market can stand in for that.
-  if (!pair.endsWith('_usdt')) return historyUnavailable('qutrade', days);
+  if (!pair.endsWith('_usdt')) {
+    warnNonUsdtHistoryPairOnce(pair);
+    return historyUnavailable('qutrade', days);
+  }
 
   const { trades, truncated } = await loadQutradeTrades({
     baseUrl,

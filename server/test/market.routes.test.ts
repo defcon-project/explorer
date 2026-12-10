@@ -328,6 +328,37 @@ describe('market routes', () => {
     expect(broken.body.data).toMatchObject({ available: false, status: 'unavailable', points: [] });
   });
 
+  it('GET /api/market/history with a market that is not USDT stays unavailable and says why once per market', async () => {
+    useQutradeHistory('history-btc-market');
+    // The server remembers which market it warned about, so each run of this test uses new names.
+    const run = `${Date.now()}`;
+    const btcMarket = `dfcn_btc${run}`;
+    const eurMarket = `dfcn_eur${run}`;
+    config.market.qutradeHistoryPair = btcMarket;
+    const get = jest.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      throw new Error(`unexpected request to ${url}`);
+    });
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const warnings = () => warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes('QUTRADE_HISTORY_PAIR'));
+
+    const week = await request(app).get('/api/market/history?days=7');
+    const month = await request(app).get('/api/market/history?days=30');
+
+    for (const res of [week, month]) {
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ available: false, status: 'unavailable', source: 'qutrade', points: [] });
+    }
+    expect(get).not.toHaveBeenCalled();
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain(btcMarket);
+
+    // Another wrong market is said once too.
+    config.market.qutradeHistoryPair = eurMarket;
+    expect((await request(app).get('/api/market/history?days=7')).body.data.available).toBe(false);
+    expect(warnings()).toHaveLength(2);
+    expect(warnings()[1]).toContain(eurMarket);
+  });
+
   it('GET /api/market/history is unavailable when no price source is configured', async () => {
     config.market.source = 'coingecko';
     config.market.coingeckoId = '';
@@ -466,6 +497,76 @@ describe('market routes', () => {
     expect(tookMs).toBeGreaterThanOrEqual(4_500);
     expect(tookMs).toBeLessThan(8_000);
   }, 15_000);
+
+  it('GET /api/market with only a BTC price names the exchange, but no market and no last trade', async () => {
+    const { tickerUrl, tradesUrl } = useQutradeSnapshot('snapshot-btc-only');
+    jest.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url === tickerUrl) return { data: { dfcn_btc: { pair: 'dfcn_btc', price: '0.00000011', timestamp: nowSec() } } };
+      if (url === tradesUrl) return exchangeAnswer([trade(700, 3600, '0.00001011', '1.5')]);
+      throw new Error(`unexpected request to ${url}`);
+    });
+
+    const res = await request(app).get('/api/market');
+
+    // The market and the last trade describe the USDT market the USD price comes from.
+    expect(res.status).toBe(200);
+    expect(marketSnapshotApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body.data).toMatchObject({
+      available: true,
+      exchange: 'Qutrade',
+      pair: null,
+      lastTradeAt: null,
+      price: { usd: null, btc: 0.00000011 },
+    });
+  });
+
+  // The snapshot is kept for CACHE_TTL_SECONDS (at least 5; 10 in CI, a local .env may say more), the
+  // trades for a minute. The steps follow the snapshot's lifetime, so the test holds for any value
+  // that leaves room for a rebuild within the minute.
+  const snapshotTtlMs = Math.max(5, config.cache.ttlSeconds) * 1000;
+
+  it.skipIf(snapshotTtlMs >= 59_000)('GET /api/market asks the exchange for newer trades only once the trades it keeps are a minute old', async () => {
+    const { tickerUrl, tradesUrl } = useQutradeSnapshot('snapshot-trades-age');
+    jest.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const startMs = Date.now();
+      const last = trade(800, 3600, '0.00001011', '1.5');
+      const get = jest.spyOn(axios, 'get').mockImplementation(async (url: string, options?: unknown) => {
+        if (url === tickerUrl) return tickerAnswer(nowSec());
+        if (url === tradesUrl) {
+          // Nothing has been traded since: a request for newer trades gets an empty page.
+          const minId = Number((options as { params?: Record<string, unknown> } | undefined)?.params?.min_id ?? 0);
+          return exchangeAnswer(minId > last.id ? [] : [last]);
+        }
+        throw new Error(`unexpected request to ${url}`);
+      });
+      const calls = (url: string) => get.mock.calls.filter(([called]) => called === url);
+      const lastTradeAt = new Date(last.timestamp * 1000).toISOString();
+
+      expect((await request(app).get('/api/market')).body.data.lastTradeAt).toBe(lastTradeAt);
+      expect(calls(tradesUrl)).toHaveLength(1);
+
+      // A second short of a minute the snapshot is rebuilt, from the trades already read.
+      const justUnderAMinute = startMs + 59_000;
+      jest.setSystemTime(justUnderAMinute);
+      expect((await request(app).get('/api/market')).body.data.lastTradeAt).toBe(lastTradeAt);
+      expect(calls(tickerUrl)).toHaveLength(2);
+      expect(calls(tradesUrl)).toHaveLength(1);
+
+      // At the next rebuild, past the minute, the exchange is asked, and only for trades newer than the one kept.
+      jest.setSystemTime(justUnderAMinute + snapshotTtlMs + 1_000);
+      expect((await request(app).get('/api/market')).body.data.lastTradeAt).toBe(lastTradeAt);
+      expect(calls(tickerUrl)).toHaveLength(3);
+      const refresh = calls(tradesUrl);
+      expect(refresh).toHaveLength(2);
+      expect((refresh[1] as [string, { params: Record<string, unknown> }])[1].params).toMatchObject({
+        pair: 'DFCN_USDT',
+        min_id: 801,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it('GET /api/market gives an averaged CoinGecko price as DFCN/USD, without an exchange or a last trade', async () => {
     Object.assign(config.market, { source: 'coingecko', coingeckoId: 'snapshot-coingecko-test' });

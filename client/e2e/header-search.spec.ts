@@ -17,8 +17,8 @@ function block(height: number) {
 }
 
 test('a height typed into the header search on the About page opens that block @smoke', async ({ page }) => {
+  // A height needs no search request (the block page asks the API itself), so no search is stubbed.
   await stubApi(page, {
-    '/api/search': { success: true, data: { type: 'block', matchedBy: 'height', result: { height: 123_456, hash: HASH } } },
     '/api/block/123456': { success: true, data: block(123_456) },
     '/api/block/123456/txs': { success: true, data: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
   });

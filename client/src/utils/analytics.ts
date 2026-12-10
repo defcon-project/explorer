@@ -1,5 +1,6 @@
 import { matchPath } from 'react-router-dom';
 import { routeTitle } from '../seo/routeSeo';
+import { TEST_PAGE_ENABLED } from './testPage';
 
 /** The Google Analytics 4 property of deftrack.xyz (a fork replaces it, see docs/configuration.md). */
 const GA_MEASUREMENT_ID = 'G-M9KRSSN3BB';
@@ -16,7 +17,7 @@ interface AnalyticsPage {
 }
 
 // The pages of App.tsx. Keep in step with its routes: a path that matches none of them is reported
-// as NOT_FOUND_PATH.
+// as NOT_FOUND_PATH. The test page exists only when it is switched on (utils/testPage.ts).
 const PAGE_PATTERNS = [
   '/',
   '/blocks',
@@ -39,7 +40,7 @@ const PAGE_PATTERNS = [
   '/ban-detection',
   '/mempool',
   '/api',
-  '/test',
+  ...(TEST_PAGE_ENABLED ? ['/test'] : []),
   '/about',
   '/search',
 ];
@@ -97,20 +98,32 @@ type Gtag = (...args: unknown[]) => void;
 let configured = false;
 let previousLocation: string | null = null;
 let previousPathname: string | null = null;
+/** The pathname and page type of the last page view. */
+let countedPathname: string | null = null;
+let countedPagePath: string | null = null;
 
 /**
  * Sends one page view for the page at `pathname`. A change of the query string or fragment alone
- * (a filter typed on PoSe Watch) is not a new page, nor is React's development double effect.
- * The same values are set for every later event of the tag (scroll, form, engagement), so none
- * of them carries the address bar either.
+ * (a filter typed on PoSe Watch) is not a new page, nor is React's development double effect, nor
+ * a page that puts its own corrected address in place of the one it was just counted with
+ * (`navigationType` 'REPLACE' to the same page type, as `/masternode/<capitals>` does). The same
+ * values are set for every later event of the tag (scroll, form, engagement), so none of them
+ * carries the address bar either.
  */
-export function trackPageView(pathname: string): void {
+export function trackPageView(pathname: string, navigationType?: string): void {
   const gtag = (window as Window & { gtag?: Gtag }).gtag;
   if (typeof gtag !== 'function') return;
   if (pathname === previousPathname) return;
+  const replacesCountedPage = previousPathname !== null && previousPathname === countedPathname;
   previousPathname = pathname;
   const page = analyticsPage(pathname);
   if (!page) return;
+  // The page just counted put its own corrected address in place: still the same visit. (An old
+  // address that forwards, such as /wallets, was not counted, so the page it opens is.)
+  if (navigationType === 'REPLACE' && replacesCountedPage && page.path === countedPagePath) {
+    countedPathname = pathname;
+    return;
+  }
 
   const origin = window.location.origin;
   const params = {
@@ -127,4 +140,6 @@ export function trackPageView(pathname: string): void {
   }
   gtag('event', 'page_view', params);
   previousLocation = params.page_location;
+  countedPathname = pathname;
+  countedPagePath = page.path;
 }

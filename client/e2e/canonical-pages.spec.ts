@@ -62,9 +62,9 @@ async function answerNotFound(page: Page, paths: string[]) {
   }));
 }
 
-test('the search page opens a matching block on its own page @smoke', async ({ page }) => {
+test('a height typed on the search page opens its block on its own page @smoke', async ({ page }) => {
+  // A height needs no search request (the block page asks the API itself), so no search is stubbed.
   await stubApi(page, {
-    '/api/search': searchFound({ type: 'block', matchedBy: 'height', result: { height: 123_456, hash: HASH } }),
     '/api/block/123456': { success: true, data: block(123_456) },
     '/api/block/123456/txs': { success: true, data: [], pagination: { page: 1, limit: 20, total: 0, pages: 1 } },
   });
@@ -138,8 +138,8 @@ test('an old /searchv2 link lands on the transaction page without a step to go b
 });
 
 test('an address search opens the address page with its flows @smoke', async ({ page }) => {
+  // A well-formed address needs no search request, so no search is stubbed.
   await stubApi(page, {
-    '/api/search': searchFound({ type: 'address', matchedBy: 'address', result: { address: SENDER } }),
     [`/api/address/${SENDER}`]: {
       success: true,
       data: { address: SENDER, balance: 4.9999, totalReceived: 19.9999, totalSent: 15, txCount: 1,
@@ -167,7 +167,8 @@ test('an address search opens the address page with its flows @smoke', async ({ 
   await expect(flow.locator(`a[href="/tx/${TXID}"]`).first()).toBeVisible();
   await expect(flow.locator(`a[href="/address/${RECIPIENT}"]`)).toHaveCount(1);
   await expect(flow.locator(`a[href="/address/${SENDER}"]`)).toHaveCount(0);
-  await expect(flow.locator('.searchv2-flow-node-type')).toHaveCount(0);
+  // The flow names addresses, not output types (the fixture's outputs are pubkeyhash and pubkey).
+  await expect(flow).not.toContainText(/pubkey/i);
 });
 
 test('a 64-character value the index does not know stays on the search page as "no results" @smoke', async ({ page }) => {
@@ -214,10 +215,22 @@ test('a block height or a well-formed address opens its own page without a searc
   await expect(page.getByText('Address not found')).toBeVisible();
   expect(searches.count).toBe(0);
 
+  // The largest height the search API looks up still opens its block directly.
+  await page.goto('/search?q=100000000');
+  await expect(page).toHaveURL(/\/block\/100000000$/);
+  expect(searches.count).toBe(0);
+
   // A number beyond any block height is no height: the search answers it.
   await page.goto('/search?q=100000001');
   await expect(page.getByText('No results found')).toBeVisible();
   expect(searches.count).toBe(1);
+
+  // Shaped like an address, but a 0 is not in an address's alphabet: the search answers it.
+  const notAnAddress = `D${'0'.repeat(33)}`;
+  await page.goto(`/search?q=${notAnAddress}`);
+  await expect(page.getByText('No results found')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/search\\?q=${notAnAddress}$`));
+  expect(searches.count).toBe(2);
 });
 
 test('a failing search keeps the value on the search page and offers to try again @smoke', async ({ page }) => {
@@ -259,11 +272,18 @@ test('a failing search keeps the value on the search page and offers to try agai
 
   service = 'failing';
   await tryAgain.click();
-  // The retry and its own second try (a second later) show the search as under way again.
+  // The retry and its own second try (a second later) show the search as under way again. The
+  // button gives way to "Searching...", and the focus stays in the answer area, not on the page.
+  const answer = page.locator('.searchv2-answer');
   await expect(page.getByText('Searching...')).toBeVisible();
+  await expect(answer).toBeFocused();
   await expect.poll(() => searches.count).toBe(4);
   await expect(tryAgain).toBeVisible();
   await expect(page.getByText('Search failed')).toBeVisible();
+  await expect(answer).toBeFocused();
+  // From there the keyboard reaches the button again with one Tab.
+  await page.keyboard.press('Tab');
+  await expect(tryAgain).toBeFocused();
   await expect(page).toHaveURL(new RegExp(`/search\\?q=${HASH}$`));
 
   service = 'up';

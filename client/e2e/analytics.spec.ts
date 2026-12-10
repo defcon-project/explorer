@@ -117,6 +117,27 @@ test('a referrer reaches analytics without its path: another site by origin, thi
   expectNoSecrets(await queue(page));
 });
 
+test('a masternode opened with capitals is counted once, though its page corrects the address @smoke', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  await stubApi(page);
+  await page.goto('/about');
+  await expect.poll(async () => (await pageViews(page)).length).toBe(1);
+
+  const upper = SAMPLE_ID.toUpperCase();
+  await page.evaluate((target) => {
+    window.history.pushState({ usr: null, key: 'mn', idx: window.history.length }, '', target);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+  }, `/masternode/${upper}`);
+  // The page puts the lower-case address in place of the one it was opened with.
+  await expect(page).toHaveURL(new RegExp(`/masternode/${SAMPLE_ID}$`));
+  await page.waitForTimeout(500);
+
+  const views = await pageViews(page);
+  expect(views.map((view) => view.page_location)).toEqual([`${origin}/about`, `${origin}/masternode/:proTxHash`]);
+  expect(views[1].page_referrer).toBe(`${origin}/about`);
+  expectNoSecrets(await queue(page));
+});
+
 // Every route of App.tsx, as written there: a page added without its page type would be counted
 // as "not found".
 function appRoutes(): string[] {
@@ -145,9 +166,17 @@ test('each page of the app is counted once, as its own page type @smoke', async 
 
   const routes = appRoutes();
   expect(routes).toContain('tx/:txid');
+  expect(routes).toContain('test');
   for (const route of routes) {
     const path = `/${route.replace(/:[A-Za-z]+/g, SAMPLE_ID)}`;
     const { counted, landed } = await visit(path);
+    // Every form names its page: without an action the tag would report the address bar.
+    expect(await page.locator('form:not([action])').count(), path).toBe(0);
+    if (route === 'test') {
+      // This build has the test page switched off, so /test is a page that does not exist.
+      expect(counted, path).toBe('/not-found');
+      continue;
+    }
     // An old address that forwards is counted as the page it opens.
     expect(counted, path).toBe(landed === path ? `/${route}` : landed);
     expect(counted, path).not.toBe('/not-found');

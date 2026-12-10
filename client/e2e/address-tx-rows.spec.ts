@@ -192,8 +192,9 @@ test('an address row opens its flow from the keyboard and shows the real input t
   const metric = (label: string) => flow.locator('.searchv2-flow-metric').filter({ hasText: label });
   await expect(metric('Total in')).toHaveText('Total in: 25,375 DFCN');
   await expect(metric('Net on this address')).toHaveText('Net on this address: +500 DFCN');
-  // The row already names the transaction, so the opened flow drops the header but keeps its confirmations.
-  await expect(flow.locator('.searchv2-flow-header')).toHaveCount(0);
+  // The row already names the transaction and its block, so the opened flow does not repeat them,
+  // but it keeps the confirmations.
+  await expect(flow.locator('a[href^="/block/"]')).toHaveCount(0);
   await expect(metric('Confirmations')).toHaveText('Confirmations: 1');
 
   await page.keyboard.press('Space');
@@ -222,4 +223,22 @@ test('an address row keeps its amount on screen at every width @smoke', async ({
     // On a desktop it is one line.
     expect(Math.abs(blockBox.y + blockBox.height / 2 - (amountBox.y + amountBox.height / 2))).toBeLessThan(4);
   }
+});
+
+test('an input or output the list gives as null shows as unknown, and the address page still works @smoke', async ({ page }) => {
+  const stub = stubAddress();
+  const listed = (stub[`/api/address/${STAKER}/txs`] as unknown as { data: Array<{ txid: string; vin: unknown[]; vout: unknown[] }> }).data;
+  const damaged = listed.find((tx) => tx.txid === SELF)!;
+  damaged.vin = [...damaged.vin, null];
+  damaged.vout = [...damaged.vout, null];
+  await stubApi(page, stub);
+  await page.goto(`/address/${STAKER}`);
+
+  await expect(page.locator('.address-tx-row')).toHaveCount(ORDER.length);
+  const row = page.locator('.address-tx-row').filter({ has: page.locator(`a.address-tx-row-txid[href="/tx/${SELF}"]`) });
+  await row.locator('.address-tx-row-toggle').click();
+  const flow = row.locator('.searchv2-flow-card');
+  await expect(flow).toContainText('2 inputs consumed');
+  await expect(flow).toContainText('Unknown input');
+  await expect(flow).toContainText('2 outputs created');
 });

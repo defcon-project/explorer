@@ -29,6 +29,11 @@
   min-height: 170px;
 }
 
+/* The search answer takes the focus on "Try again" only to keep it on the page; it is not a control. */
+.searchv2-answer:focus {
+  outline: none;
+}
+
 .searchv2-state-actions {
   margin-top: 1rem;
   display: flex;
@@ -45,50 +50,6 @@
 
 .searchv2-flow-card {
   padding: 1rem 1rem 0.88rem;
-}
-
-.searchv2-flow-header {
-  display: grid;
-  /* Without a shrinkable column the unbroken txid sets the width and the row runs off a phone screen. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.48rem;
-  margin-bottom: 0.8rem;
-}
-
-.searchv2-flow-hashline {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-}
-
-.searchv2-flow-hashline .hash {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.searchv2-flow-hashline svg {
-  font-size: 1rem;
-  color: var(--accent-primary);
-}
-
-.searchv2-flow-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem 0.82rem;
-  flex-wrap: wrap;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-}
-
-.searchv2-flow-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.searchv2-flow-meta-item svg {
-  color: var(--accent-primary);
 }
 
 .searchv2-flow-grid {

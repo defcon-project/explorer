@@ -365,7 +365,8 @@ export default function MiningPage() {
               </div>
             </div>
             <div className="detail-row">
-              <div className="detail-label">Price (USD)</div>
+              {/* The market the price comes from, as on the home page ("DFCN / USDT"). */}
+              <div className="detail-label">{market?.pair ? `Price (${market.pair.replace('/', ' / ')})` : 'Price (USD)'}</div>
               <div className="detail-value">
                 {marketLoading
                   ? '...'

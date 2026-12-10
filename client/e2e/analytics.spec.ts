@@ -49,10 +49,19 @@ async function search(page: Page, value: string) {
 test('analytics gets the page type, never the object on the page or a search @smoke', async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   await stubApi(page);
+  // The search finds TX_B as a transaction; any other query falls through to the failing stub.
+  await page.route((url) => url.pathname === '/api/search', (route) => {
+    if (new URL(route.request().url()).searchParams.get('q') !== TX_B) return route.fallback();
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { type: 'transaction', matchedBy: 'txid', result: { txid: TX_B } } }),
+    });
+  });
   await page.goto(`/tx/${TX_A}?q=${SEARCH_TERM}#${FRAGMENT}`);
   await expect.poll(async () => (await pageViews(page)).length).toBe(1);
 
-  // A txid opens its own page through /search (the stubbed search fails, the txid page remains).
+  // A txid opens its own page through /search once the search finds it.
   await search(page, TX_B);
   await expect(page).toHaveURL(`/tx/${TX_B}`);
   await search(page, SEARCH_TERM);

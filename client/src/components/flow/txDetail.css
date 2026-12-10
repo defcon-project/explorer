@@ -1,0 +1,377 @@
+/* The transaction page: heading, block/time/fee row, one table of inputs and outputs, technical details. */
+
+.tx-page .tx-heading {
+  margin-bottom: 0;
+}
+
+.tx-page .tx-heading + .state-panel {
+  margin-top: 1.25rem;
+}
+
+.tx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.tx-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.tx-head-title .page-title {
+  margin: 0;
+}
+
+.tx-confirmations {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tx-confirmations-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--success);
+  flex: none;
+}
+
+.tx-confirmations.unconfirmed .tx-confirmations-dot {
+  background: var(--warning);
+}
+
+.tx-id {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  min-width: 0;
+}
+
+.tx-id-label {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.6rem;
+}
+
+/* The whole id stays on the page, selectable; it wraps where the line is too short for it. */
+.tx-id-value {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.6rem;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.tx-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1.25rem 0 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.tx-fact {
+  padding: 0.9rem 1rem;
+  min-width: 0;
+}
+
+.tx-fact + .tx-fact {
+  border-left: 1px solid var(--border);
+}
+
+.tx-fact:first-child {
+  padding-left: 0;
+}
+
+.tx-fact dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.tx-fact dd {
+  margin: 0.3rem 0 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tx-section-title {
+  margin: 1.6rem 0 0.8rem;
+  font-size: 1.25rem;
+}
+
+.tx-io-frame {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* Nothing is ever cut off: should a row still be too wide, the table scrolls inside its frame. */
+  overflow-x: auto;
+  background: var(--surface);
+}
+
+.tx-io-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: inherit;
+}
+
+/* The site-wide table look (small capitals in headings, cell borders) is not this table's. */
+.tx-io-table th,
+.tx-io-table td {
+  border-bottom: none;
+  text-transform: none;
+  letter-spacing: normal;
+  background: transparent;
+}
+
+.tx-io-table thead {
+  background: none;
+}
+
+.tx-io-table thead th {
+  padding: 0.75rem 1rem;
+  background: var(--surface-elevated);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.tx-io-table td,
+.tx-io-table tbody th {
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Links keep the size and the line of the text around them. */
+.tx-io-table .hash,
+.tx-fact .hash,
+.tx-technical-items .hash {
+  font-size: inherit;
+  vertical-align: bottom;
+}
+
+.tx-io-entry {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.tx-io-arrow {
+  margin-right: 0.6rem;
+  color: var(--text-muted);
+  vertical-align: -0.15em;
+}
+
+.tx-io-addresses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-io-addresses li + li {
+  margin-top: 0.3rem;
+}
+
+.tx-io-purpose {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* Every amount ends at the same right edge, with digits of one width. */
+.tx-io-table .tx-io-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-io-unit {
+  display: none;
+}
+
+.tx-io-note {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+}
+
+.tx-technical {
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.tx-technical summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tx-technical-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.tx-technical summary::-webkit-details-marker {
+  display: none;
+}
+
+.tx-technical summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tx-technical-chevron {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.tx-technical[open] .tx-technical-chevron {
+  transform: rotate(90deg);
+}
+
+.tx-technical-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.8rem 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.tx-technical-list dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.tx-technical-list dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.tx-technical-amount {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-technical-heading {
+  margin: 0 0 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.tx-technical-items {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.tx-technical-items li + li {
+  margin-top: 0.25rem;
+}
+
+/* Phones: the block, time and fee one under the other. */
+@media (max-width: 640px) {
+  .tx-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tx-fact {
+    padding: 0.7rem 0;
+  }
+
+  .tx-fact + .tx-fact {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* Narrow screens: one block per entry, the label and the amount on top, the address or purpose
+   below. Up to this width a three-column row with a long amount (the premine's billions with eight
+   decimals) would not fit. */
+@media (max-width: 760px) {
+  .tx-io-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .tx-io-table,
+  .tx-io-table tbody {
+    display: block;
+  }
+
+  .tx-io-row {
+    display: grid;
+    /* The label keeps its width; a very long amount wraps in the space left, never past the edge. */
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'entry amount'
+      'target target';
+    align-items: baseline;
+    gap: 0.3rem 0.5rem;
+    padding: 0.7rem 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .tx-io-arrow {
+    margin-right: 0.4rem;
+  }
+
+  .tx-io-row:first-child {
+    border-top: none;
+  }
+
+  .tx-io-table td,
+  .tx-io-table tbody th {
+    padding: 0;
+    border-top: none;
+  }
+
+  .tx-io-entry {
+    grid-area: entry;
+  }
+
+  .tx-io-table .tx-io-amount {
+    grid-area: amount;
+    font-size: 0.92rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tx-io-target {
+    grid-area: target;
+    min-width: 0;
+    padding-left: 1.4rem;
+    overflow-wrap: anywhere;
+  }
+
+  .tx-io-unit {
+    display: inline;
+  }
+}

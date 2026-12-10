@@ -60,13 +60,11 @@ test('an open transaction page shows the new confirmation count after a block @s
     route.fulfill({ json: { success: true, data: transaction(TXID, TIP - 2, chain.tip) } }));
 
   await page.goto(`/tx/${TXID}`);
-  const confirmations = page.locator('.detail-row')
-    .filter({ has: page.locator('.detail-label', { hasText: /^Confirmations$/ }) })
-    .locator('.detail-value');
-  await expect(confirmations).toHaveText('3');
+  const confirmations = page.locator('.tx-confirmations');
+  await expect(confirmations).toHaveText('3 confirmations');
 
   await chain.newBlock();
-  await expect(confirmations).toHaveText('4');
+  await expect(confirmations).toHaveText('4 confirmations');
 });
 
 test('an open block page at the chain tip gains its link to the next block @smoke', async ({ page }) => {
@@ -160,15 +158,13 @@ test('an open transaction page keeps the transaction when the refresh after a bl
   });
 
   await page.goto(`/tx/${TXID}`);
-  const confirmations = page.locator('.detail-row')
-    .filter({ has: page.locator('.detail-label', { hasText: /^Confirmations$/ }) })
-    .locator('.detail-value');
-  await expect(confirmations).toHaveText('3');
+  const confirmations = page.locator('.tx-confirmations');
+  await expect(confirmations).toHaveText('3 confirmations');
 
   await chain.newBlock();
   await expect.poll(() => afterBlock, { timeout: 10_000 }).toBe(2);
   await page.waitForTimeout(300);
-  await expect(confirmations).toHaveText('3');
+  await expect(confirmations).toHaveText('3 confirmations');
   await expect(page.getByText('Transaction could not be loaded')).toHaveCount(0);
 });
 

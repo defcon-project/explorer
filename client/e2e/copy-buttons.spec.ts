@@ -201,7 +201,7 @@ test('opening another transaction does not carry the previous "Copied" note over
   await expect(statusOf(page.getByRole('button', { name: 'Copy transaction ID' }))).toHaveText('Copied');
 
   await navigateInApp(page, `/tx/${OTHER_TXID}`);
-  await expect(page.locator('.page-subtitle')).toHaveText(OTHER_TXID);
+  await expect(page.locator('.tx-id-value')).toHaveText(OTHER_TXID);
   expect(await statusOf(page.getByRole('button', { name: 'Copy transaction ID' })).textContent()).toBe('');
   expect(await copiedValues(page)).toEqual([TXID]);
 });

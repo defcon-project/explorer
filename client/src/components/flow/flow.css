@@ -37,54 +37,6 @@
   flex-wrap: wrap;
 }
 
-.searchv2-summary-strip {
-  padding: 0;
-  overflow: hidden;
-}
-
-.searchv2-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.searchv2-summary-item {
-  padding: 1rem 1.05rem;
-  border-right: 1px solid var(--border-light);
-}
-
-.searchv2-summary-item:last-child {
-  border-right: none;
-}
-
-.searchv2-summary-label {
-  display: block;
-  font-size: 0.72rem;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.searchv2-summary-value {
-  margin-top: 0.32rem;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text-primary);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: clamp(0.88rem, 1.6vw, 1.2rem);
-}
-
-.searchv2-summary-value svg {
-  color: var(--accent-primary);
-}
-
-.searchv2-summary-subtle {
-  margin-top: 0.2rem;
-  display: block;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
-
 .searchv2-flow-listing {
   display: flex;
   flex-direction: column;
@@ -187,11 +139,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.searchv2-flow-node-type {
-  color: var(--text-muted);
-  font-size: 0.7rem;
 }
 
 .searchv2-flow-node-tag {
@@ -412,24 +359,8 @@
   padding: 0.5rem 1rem;
 }
 
+
 @media (max-width: 1100px) {
-  .searchv2-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .searchv2-summary-item {
-    border-right: 1px solid var(--border-light);
-    border-bottom: 1px solid var(--border-light);
-  }
-
-  .searchv2-summary-item:nth-child(2n) {
-    border-right: none;
-  }
-
-  .searchv2-summary-item:nth-last-child(-n + 2) {
-    border-bottom: none;
-  }
-
   .searchv2-address-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -464,19 +395,6 @@
     grid-template-areas:
       'kind txid amount'
       'block time toggle';
-  }
-
-  .searchv2-summary-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .searchv2-summary-item {
-    border-right: none;
-    border-bottom: 1px solid var(--border-light);
-  }
-
-  .searchv2-summary-item:last-child {
-    border-bottom: none;
   }
 
   .searchv2-address-stats {

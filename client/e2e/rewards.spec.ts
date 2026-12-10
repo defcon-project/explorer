@@ -6,14 +6,26 @@ function detailRow(page: Page, label: string) {
   return page.locator('.detail-row').filter({ has: page.locator('.detail-label', { hasText: label }) }).locator('.detail-value');
 }
 
-function fixture(nodes = 100, price = true) {
+function fixture(nodes = 100, price = true, pair: string | null = null) {
   return {
     '/api/stats': { success: true, data: { blockReward: 12, stakingReward: 2, avgBlockTime: 150, masternodes: nodes, supply: { circulating: 1000000 } } },
     '/api/coin': { success: true, data: { INITIAL_REWARD: 10, MASTERNODE_COLLATERAL: 1000, BLOCK_TIME_SECONDS: 150 } },
     '/api/masternodes/summary': { success: true, data: { total: nodes + 20, enabled: nodes, poseBanned: 20 } },
-    '/api/market': { success: true, data: { available: price, price: price ? { usd: 2 } : null } },
+    '/api/market': { success: true, data: { available: price, price: price ? { usd: 2 } : null, pair } },
   };
 }
+
+test('the price row names the market the price comes from, as the home page does @smoke', async ({ page }) => {
+  await stubApi(page, fixture(100, true, 'DFCN/USDT'));
+  await page.goto('/mining');
+  await expect(detailRow(page, 'Price (DFCN / USDT)')).toHaveText('$2.00');
+  await expect(page.locator('.detail-label', { hasText: 'Price (USD)' })).toHaveCount(0);
+
+  // An answer without a market (an older server, or CoinGecko) keeps the old label.
+  await stubApi(page, fixture());
+  await page.reload();
+  await expect(detailRow(page, 'Price (USD)')).toHaveText('$2.00');
+});
 
 test('monthly DFCN rewards and payment rhythm reflect existing and added nodes @smoke', async ({ page }, testInfo) => {
   await stubApi(page, fixture());

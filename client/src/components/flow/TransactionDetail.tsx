@@ -25,8 +25,9 @@ function IoRow({ row }: { row: TxIoRow }) {
       <td className="tx-io-target">
         {row.addresses.length > 0 ? (
           <ul className="tx-io-addresses">
-            {row.addresses.map((address) => (
-              <li key={address}>
+            {/* A multisig output can name one address twice: the position keeps the keys apart. */}
+            {row.addresses.map((address, index) => (
+              <li key={`${index}-${address}`}>
                 <Link to={addressPath(address)} className="hash mono" title={address}>
                   {truncateHash(address, ADDRESS_CHARS)}
                 </Link>

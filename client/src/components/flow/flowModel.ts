@@ -86,12 +86,13 @@ export function toAmount(value: unknown): number {
 
 function getVinList(tx: TxView): RuntimeVin[] {
   const vin = (tx as { vin?: unknown }).vin;
-  return Array.isArray(vin) ? (vin as RuntimeVin[]) : [];
+  // An entry that is not an object (null in damaged data) is still an input: an unknown one.
+  return Array.isArray(vin) ? vin.map((entry) => (entry && typeof entry === 'object' ? (entry as RuntimeVin) : {})) : [];
 }
 
 function getVoutList(tx: TxView): RuntimeVout[] {
   const vout = (tx as { vout?: unknown }).vout;
-  return Array.isArray(vout) ? (vout as RuntimeVout[]) : [];
+  return Array.isArray(vout) ? vout.map((entry) => (entry && typeof entry === 'object' ? (entry as RuntimeVout) : {})) : [];
 }
 
 function getVoutAddresses(vout: RuntimeVout): string[] {

@@ -50,7 +50,7 @@ export default function AddressTxRow({ tx, address }: { tx: TxView; address: str
         </button>
       </div>
       <div id={flowId} className="address-tx-row-flow" hidden={!open}>
-        {open && <FlowCard tx={tx} focusAddress={address} showHeader={false} />}
+        {open && <FlowCard tx={tx} focusAddress={address} />}
       </div>
     </li>
   );

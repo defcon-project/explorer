@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { HiOutlineMagnifyingGlass } from 'react-icons/hi2';
@@ -38,6 +38,14 @@ function directPath(query: string): string | null {
  */
 function SearchResolver({ query }: { query: string }) {
   const navigate = useNavigate();
+  // The answer area keeps the focus when "Try again" (which it replaces while the search runs) is
+  // used, so a keyboard or screen reader user is not dropped to the top of the page.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const answer = (panel: ReactNode) => (
+    <div ref={answerRef} className="searchv2-answer" tabIndex={-1} aria-live="polite">
+      {panel}
+    </div>
+  );
   const direct = directPath(query);
   const searchQuery = useQuery({
     queryKey: ['search', query],
@@ -57,11 +65,11 @@ function SearchResolver({ query }: { query: string }) {
   }, [navigate, target]);
 
   if (target || searchQuery.isPending) {
-    return <StatePanel title="Searching..." description={`Looking for "${query}" in blocks, transactions and addresses.`} />;
+    return answer(<StatePanel title="Searching..." description={`Looking for "${query}" in blocks, transactions and addresses.`} />);
   }
 
   if (isNotFoundError(searchQuery.error)) {
-    return (
+    return answer(
       <StatePanel
         title="No results found"
         description={`No block, transaction or address matches "${query}".`}
@@ -76,7 +84,7 @@ function SearchResolver({ query }: { query: string }) {
   }
 
   if (errorStatus(searchQuery.error) === 400) {
-    return (
+    return answer(
       <StatePanel
         title="That search is not valid"
         description={getErrorMessage(searchQuery.error, 'The search query was rejected.')}
@@ -84,14 +92,21 @@ function SearchResolver({ query }: { query: string }) {
     );
   }
 
-  return (
+  return answer(
     <StatePanel
       tone="danger"
       title="Search is not available right now"
       description={getErrorMessage(searchQuery.error, 'The search request failed.')}
       action={
         // While it runs, the query has no answer yet, so the page shows "Searching..." again.
-        <button type="button" className="btn btn-secondary" onClick={() => void searchQuery.refetch()}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            answerRef.current?.focus({ preventScroll: true });
+            void searchQuery.refetch();
+          }}
+        >
           Try again
         </button>
       }

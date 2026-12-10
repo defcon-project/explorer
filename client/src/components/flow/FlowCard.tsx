@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
-import { HiOutlineArrowRight, HiOutlineArrowsRightLeft, HiOutlineClock, HiOutlineCube } from 'react-icons/hi2';
+import { HiOutlineArrowRight } from 'react-icons/hi2';
 import type { TxView } from '../../types/api';
-import { formatAge, formatCoin, formatDate, formatNumber, truncateHash } from '../../utils/formatters';
-import { addressPath, blockPath, txPath } from '../../utils/routes';
+import { formatCoin, formatNumber, truncateHash } from '../../utils/formatters';
+import { addressPath, txPath } from '../../utils/routes';
 import {
   NET_TOLERANCE,
   buildInputEntries,
@@ -12,7 +12,8 @@ import {
 } from './flowModel';
 import './flow.css';
 
-const DEFAULT_PREVIEW_LIMIT = 4;
+/** Inputs and outputs listed before a "+N more" line. */
+const PREVIEW_LIMIT = 4;
 
 function FlowNode({ entry }: { entry: FlowEntry }) {
   const href = typeof entry.href === 'string' ? entry.href : entry.address ? addressPath(entry.address) : null;
@@ -40,18 +41,13 @@ interface FlowCardProps {
   tx: TxView;
   /** The address whose page lists this transaction; its rows are highlighted and its net value shown. */
   focusAddress?: string;
-  /** How many inputs and outputs to list before a "+N more" line; the transaction page lists all. */
-  previewLimit?: number;
-  /** The txid, label, block and time line; off when the card opens inside an address-page row that already shows them. */
-  showHeader?: boolean;
 }
 
-export default function FlowCard({
-  tx,
-  focusAddress,
-  previewLimit = DEFAULT_PREVIEW_LIMIT,
-  showHeader = true,
-}: FlowCardProps) {
+/**
+ * The flow of one transaction, opened inside a row of an address page (`AddressTxRow`). The row
+ * already shows the txid, block and time, so the card has no header of its own.
+ */
+export default function FlowCard({ tx, focusAddress }: FlowCardProps) {
   const inputs = buildInputEntries(tx, focusAddress);
   const outputs = buildOutputEntries(tx, focusAddress);
   const direction = classifyTransaction(tx, focusAddress);
@@ -76,41 +72,14 @@ export default function FlowCard({
   };
 
   return (
-    <article className={`card searchv2-flow-card${showHeader ? '' : ' embedded'}`}>
-      {showHeader && (
-        <div className="searchv2-flow-header">
-          <div className="searchv2-flow-hashline">
-            <HiOutlineArrowsRightLeft />
-            <Link to={txPath(tx.txid)} className="hash mono">
-              {truncateHash(tx.txid, 26)}
-            </Link>
-            {tx.isDonation && <span className="badge donate">Donate</span>}
-          </div>
-
-          <div className="searchv2-flow-meta">
-            <span className={`badge ${direction.tone !== 'neutral' ? direction.tone : ''}`}>{direction.label}</span>
-            <span className="searchv2-flow-meta-item">
-              <HiOutlineCube />
-              <Link to={blockPath(tx.blockheight)} className="hash">
-                #{formatNumber(tx.blockheight)}
-              </Link>
-            </span>
-            <span className="searchv2-flow-meta-item">
-              <HiOutlineClock />
-              {formatAge(tx.blocktime)} ({formatDate(tx.blocktime)})
-            </span>
-            <span className="searchv2-flow-meta-item">{formatNumber(tx.confirmations)} confirmations</span>
-          </div>
-        </div>
-      )}
-
+    <article className="card searchv2-flow-card embedded">
       <div className="searchv2-flow-grid">
         <div className="searchv2-flow-column">
           <p className="searchv2-flow-column-title">
             {formatNumber(inputs.length)} input{inputs.length === 1 ? '' : 's'} consumed
           </p>
           <div className="searchv2-flow-list">
-            {inputs.slice(0, previewLimit).map((entry) => (
+            {inputs.slice(0, PREVIEW_LIMIT).map((entry) => (
               <FlowNode
                 key={entry.key}
                 entry={{
@@ -120,8 +89,8 @@ export default function FlowCard({
               />
             ))}
           </div>
-          {inputs.length > previewLimit && (
-            <p className="searchv2-flow-more">+{formatNumber(inputs.length - previewLimit)} more inputs</p>
+          {inputs.length > PREVIEW_LIMIT && (
+            <p className="searchv2-flow-more">+{formatNumber(inputs.length - PREVIEW_LIMIT)} more inputs</p>
           )}
         </div>
 
@@ -137,7 +106,7 @@ export default function FlowCard({
             {formatNumber(outputs.length)} output{outputs.length === 1 ? '' : 's'} created
           </p>
           <div className="searchv2-flow-list">
-            {outputs.slice(0, previewLimit).map((entry) => (
+            {outputs.slice(0, PREVIEW_LIMIT).map((entry) => (
               <FlowNode
                 key={entry.key}
                 entry={{
@@ -147,9 +116,9 @@ export default function FlowCard({
               />
             ))}
           </div>
-          {outputs.length > previewLimit && (
+          {outputs.length > PREVIEW_LIMIT && (
             <p className="searchv2-flow-more">
-              +{formatNumber(outputs.length - previewLimit)} more outputs
+              +{formatNumber(outputs.length - PREVIEW_LIMIT)} more outputs
             </p>
           )}
         </div>
@@ -165,12 +134,9 @@ export default function FlowCard({
         <span className="searchv2-flow-metric">
           Fee: <strong>{formatCoin(txFee)} DFCN</strong>
         </span>
-        {/* Without the header the confirmations would otherwise be gone from the card. */}
-        {!showHeader && (
-          <span className="searchv2-flow-metric">
-            Confirmations: <strong>{formatNumber(tx.confirmations)}</strong>
-          </span>
-        )}
+        <span className="searchv2-flow-metric">
+          Confirmations: <strong>{formatNumber(tx.confirmations)}</strong>
+        </span>
         {focusAddress && (
           <span
             className={`searchv2-flow-metric searchv2-flow-net ${

@@ -1,7 +1,6 @@
 import type { TxView } from '../../types/api';
 
 export const NET_TOLERANCE = 0.0000001;
-const HEX64_RE = /^[a-fA-F0-9]{64}$/;
 const BASE58_RE = /^[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]+$/;
 
 type ApiErrorShape = {
@@ -70,10 +69,6 @@ export function retryFailedRequestOnce(failureCount: number, error: unknown): bo
   const status = errorStatus(error);
   const answeredAboutRequest = status !== undefined && status >= 400 && status < 500;
   return !answeredAboutRequest && failureCount < 1;
-}
-
-export function looksLikeTxid(value: string): boolean {
-  return HEX64_RE.test(value);
 }
 
 export function looksLikeDfcnAddress(value: string): boolean {

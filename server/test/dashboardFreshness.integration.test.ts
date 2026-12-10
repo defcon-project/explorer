@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import dashboardRoutes, * as dashboard from '../src/routes/dashboard.routes';
-import statsRoutes from '../src/routes/stats.routes';
+import statsRoutes, * as statsRoute from '../src/routes/stats.routes';
+import { buildBootScript } from '../src/services/spaBoot.service';
 import { syncService } from '../src/services/sync.service';
 import { rpcService } from '../src/services/rpc.service';
 import { realtimeService } from '../src/services/realtime.service';
@@ -85,6 +86,29 @@ const unavailable: FailingQuery = {
 // and so does the test that contains it.
 const DB_WAIT = { timeout: 15_000 };
 const DB_TEST_TIMEOUT = 30_000;
+
+/** Resolves to 'still waiting' when the promise has not settled within `ms`. */
+const within = <T,>(promise: Promise<T>, ms: number) =>
+  Promise.race([promise, new Promise<'still waiting'>((resolve) => setTimeout(() => resolve('still waiting'), ms))]);
+
+/** The home page overview a page's HTML carries. */
+const bootOverview = (script: string) =>
+  JSON.parse(/<script type="application\/json" id="deftrack-boot">([\s\S]*)<\/script>/.exec(script)![1]).dashboardOverview;
+
+/** A block list query that waits for the database until `release()`, and then fails. */
+function heldBlockQuery() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const query: FailingQuery = {
+    sort: () => query,
+    limit: () => query,
+    select: () => query,
+    lean: () => query,
+    then: (onFulfilled, onRejected) =>
+      released.then(() => Promise.reject(new Error('database unavailable'))).then(onFulfilled, onRejected),
+  };
+  return { query, release };
+}
 
 describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB', () => {
   const app = express();
@@ -221,4 +245,63 @@ describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB'
     expect(after.blocks[0].height).toBe(9);
     await refreshesDone();
   });
+
+  it('the home page HTML gets the kept overview at once while it is rebuilt, and waits only for one too old to use', async () => {
+    daemonAt(9);
+    await syncService.sync();
+    await refreshesDone();
+    expect((await overview(app)).blocks[0].height).toBe(9);
+    // The statistics in the page are not what this test is about.
+    vi.spyOn(statsRoute, 'getStatsPayload').mockResolvedValue({ success: true, data: { blockHeight: 9 } } as never);
+
+    // A rebuild waits for the database until the test lets it go, and then fails.
+    const { query, release } = heldBlockQuery();
+    const blockQueries = vi.spyOn(Block, 'find').mockReturnValue(query as never);
+
+    // Past the snapshot's lifetime (30 seconds at most), well within the two minutes it may serve the page.
+    const startedAt = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(startedAt + 40_000);
+    const script = await within(buildBootScript('/'), 2_000);
+    expect(script).not.toBe('still waiting');
+    expect(bootOverview(script as string).blocks[0].height).toBe(9);
+    // The rebuild has started behind it, and an ordinary request waits for it, as before.
+    expect(blockQueries).toHaveBeenCalled();
+    const ordinary = dashboard.getDashboardPayload();
+    ordinary.catch(() => undefined); // it fails once the database is let go
+    expect(await within(ordinary, 300)).toBe('still waiting');
+
+    // A snapshot older than the two minutes is not put into a page: the page waits for the rebuild.
+    clock.mockReturnValue(startedAt + 200_000);
+    const late = buildBootScript('/');
+    expect(await within(late, 300)).toBe('still waiting');
+    release();
+    // The rebuild failed, so the page goes out without the overview (as it did before).
+    expect(await late).not.toContain('dashboardOverview');
+    clock.mockRestore();
+    await refreshesDone();
+  }, DB_TEST_TIMEOUT);
+
+  it('after a new block the page HTML still gets the kept overview at once, and the overview is rebuilt behind it', async () => {
+    daemonAt(9);
+    await syncService.sync();
+    await refreshesDone();
+    expect((await overview(app)).blocks[0].height).toBe(9);
+    vi.spyOn(statsRoute, 'getStatsPayload').mockResolvedValue({ success: true, data: { blockHeight: 9 } } as never);
+
+    // A new block at the tip: the snapshot is young (within its lifetime) but from before that block.
+    dashboard.invalidateDashboardCache();
+    const { query, release } = heldBlockQuery();
+    const blockQueries = vi.spyOn(Block, 'find').mockReturnValue(query as never);
+
+    const script = await within(buildBootScript('/'), 2_000);
+    expect(script).not.toBe('still waiting');
+    expect(bootOverview(script as string).blocks[0].height).toBe(9);
+    // The page did not wait, but the overview for the new block is being built.
+    expect(blockQueries).toHaveBeenCalled();
+
+    release();
+    // That rebuild fails (the database is "unavailable"); let it settle before the next test.
+    await dashboard.getDashboardPayload().catch(() => undefined);
+    await refreshesDone();
+  }, DB_TEST_TIMEOUT);
 });

@@ -8,7 +8,6 @@ import fs from 'fs';
 import mongoose from 'mongoose';
 import { SITE_NAME, resolveRouteSeo } from '@defcon/shared';
 import { config } from './config';
-import { renderBootData } from './utils/bootData';
 import { connectDatabase } from './config/database';
 import { logger } from './utils/logger';
 import { syncService } from './services/sync.service';
@@ -23,15 +22,10 @@ import { cachePrewarmService } from './services/cachePrewarm.service';
 import { realtimeService } from './services/realtime.service';
 import { telegramService } from './services/telegram.service';
 import { resolveRequestIp } from './utils/requestIp';
-import {
-  normalizeSpaShellPath,
-  SPA_SHELL_RESPONSE_CACHE_CONTROL,
-  SpaShellCache,
-} from './utils/spaShellCache';
+import { SPA_SHELL_RESPONSE_CACHE_CONTROL, SpaShellCache } from './utils/spaShellCache';
 import apiRoutes from './routes';
 import { rejectUnknownApiRequest } from './middleware/apiNotFound';
-import { getStatsPayload } from './routes/stats.routes';
-import { getDashboardPayload } from './routes/dashboard.routes';
+import { buildBootScript } from './services/spaBoot.service';
 
 const app = express();
 app.disable('x-powered-by');
@@ -149,29 +143,6 @@ function applySpaShellCacheHeaders(res: express.Response): void {
   res.setHeader('CDN-Cache-Control', SPA_SHELL_RESPONSE_CACHE_CONTROL);
   res.setHeader('Cloudflare-CDN-Cache-Control', SPA_SHELL_RESPONSE_CACHE_CONTROL);
   res.setHeader('X-Cache-Profile', 'spa-shell-revalidate');
-}
-
-// Embed the first-paint API payloads into the SPA shell so the client can
-// render real data before its first fetch. The client seeds these into the
-// React Query cache as already-stale entries, so it still revalidates in the
-// background — worst case the boot data is shell-cache age (~60s edge) old.
-async function buildBootScript(pathname: string): Promise<string> {
-  try {
-    const wantsDashboard = normalizeSpaShellPath(pathname) === '/';
-    const [stats, overview] = await Promise.all([
-      getStatsPayload().catch(() => null),
-      wantsDashboard ? getDashboardPayload().catch(() => null) : Promise.resolve(null),
-    ]);
-
-    const boot: Record<string, unknown> = {};
-    if (stats?.data) boot.stats = stats.data;
-    if (overview?.data) boot.dashboardOverview = overview.data;
-    if (Object.keys(boot).length === 0) return '';
-
-    return renderBootData(boot);
-  } catch {
-    return '';
-  }
 }
 
 function isSeoControlFile(filePath: string): boolean {

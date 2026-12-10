@@ -116,7 +116,10 @@ test('a chunk that fails offline keeps the tab open and loads after reconnecting
   await context.setOffline(true);
   await page.locator('.latest-card').filter({ has: page.getByRole('heading', { name: 'Latest Blocks', exact: true }) })
     .getByRole('link', { name: 'View all' }).click();
-  const reload = page.getByRole('button', { name: 'Reload page' });
+  // The page's own panel, not the notice that comes just before it with a "Reload page" button
+  // of its own: once the panel is up, the app has decided, still offline, not to reload by itself.
+  const panel = page.getByRole('alert').filter({ hasText: 'This page could not be loaded' });
+  const reload = panel.getByRole('button', { name: 'Reload page' });
   await expect(reload).toBeVisible();
   expect(seen.documents).toBe(1);
 

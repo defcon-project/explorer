@@ -341,8 +341,14 @@ export const openApiDocument: OpenApiDocument = {
       get: {
         tags: ['Market'],
         summary: 'Current market snapshot',
+        description:
+          'The current DFCN price from the configured source. With an exchange as the source, `price.usd` ' +
+          'is the last price of the market in `pair` (`DFCN/USDT` on Qutrade), `exchange` names the exchange ' +
+          'and `lastTradeAt` is the time of the newest trade on that market (null when not known). ' +
+          '`lastUpdatedAt` is when the source last updated its price data, which can move without a trade; ' +
+          '`fetchedAt` is when the server read this snapshot. `available: false` means there is no price.',
         responses: {
-          200: OpenApiResponses.ok,
+          200: openApiSuccessResponse('MarketSnapshotApiResponse'),
         },
       },
     },

@@ -25,6 +25,7 @@ describe('docs routes', () => {
     const contractPaths = [
       ['/api/stats', 'StatsApiResponse'],
       ['/api/search', 'SearchApiResponse'],
+      ['/api/market', 'MarketSnapshotApiResponse'],
       ['/api/market/history', 'MarketHistoryApiResponse'],
       ['/api/masternodes', 'MasternodeApiResponse'],
       ['/api/masternodes/summary', 'MasternodeSummaryApiResponse'],
@@ -61,6 +62,13 @@ describe('docs routes', () => {
     ]);
     expect(res.body.components.schemas.MarketHistoryApiResponse.properties.data.required).toEqual(
       expect.arrayContaining(['available', 'status', 'source', 'days', 'truncated', 'points'])
+    );
+    // The current price names its exchange, market and last trade, beside the fields it always had.
+    expect(res.body.components.schemas.MarketSnapshotApiResponse.properties.data.required).toEqual(
+      expect.arrayContaining([
+        'available', 'source', 'lastUpdatedAt', 'freshness', 'ageSeconds', 'price',
+        'exchange', 'pair', 'lastTradeAt', 'fetchedAt',
+      ])
     );
     expect(res.body.components.schemas.NodeInventoryApiResponse.properties.data.properties.nodes.type).toBe('array');
     expect(res.body.components.schemas.BanWaveAnalysisApiResponse.properties.data.properties.timeline.type).toBe('array');

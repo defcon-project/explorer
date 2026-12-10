@@ -99,6 +99,7 @@ Rules for AI assistants:
 - In the explorer JSON API (outside /api/ai/*), fields ending in "Sat" (balanceSat, rewardSat, totalValueOutSat, ...) are satoshi integer strings; the matching fields without the suffix (balance, reward, totalValueOut) are DFCN numbers.
 - /api/ai/* uses plain field names for satoshi strings (see rule 5 above).
 - USD/market values may be unavailable when the market feed is missing.
+- /api/market: price.usd is the last price of one exchange market (pair "DFCN/USDT" on exchange "Qutrade" by default); lastTradeAt is that market's newest trade, while lastUpdatedAt is the exchange's ticker time and can move without a trade.
 - Reward labels in the latest blocks/transactions views:
   - "MN" / "MN Reward" = masternode reward output
   - "Stake" / "Stake Reward" = staking reward output

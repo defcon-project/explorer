@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import axios from 'axios';
-import { marketHistoryApiResponseSchema } from '@defcon/shared/dist/contracts';
+import { marketHistoryApiResponseSchema, marketSnapshotApiResponseSchema } from '@defcon/shared/dist/contracts';
 import marketRoutes from '../src/routes/market.routes';
 import { config } from '../src/config';
 import { logger } from '../src/utils/logger';
@@ -355,7 +355,136 @@ describe('market routes', () => {
         available: false,
         source: null,
         price: null,
+        exchange: null,
+        pair: null,
+        lastTradeAt: null,
+        fetchedAt: null,
       },
     });
+    expect(marketSnapshotApiResponseSchema.safeParse(res.body).success).toBe(true);
+  });
+
+  // A made-up exchange per test (its v1 ticker and its v2 trade list), so no test sees the
+  // snapshot or the trades another test read.
+  function useQutradeSnapshot(name: string) {
+    const v1 = `https://${name}.example/api/v1`;
+    const v2 = `https://${name}.example/api/v2`;
+    Object.assign(config.market, {
+      source: 'qutrade',
+      qutradeApiBaseUrl: v1,
+      qutradeApiV2BaseUrl: v2,
+      qutradePairUsdt: 'dfcn_usdt',
+      qutradePairBtc: 'dfcn_btc',
+    });
+    return { tickerUrl: `${v1}/market_data/`, tradesUrl: `${v2}/trading_history` };
+  }
+
+  function tickerAnswer(updatedAtSec: number) {
+    return {
+      data: {
+        dfcn_usdt: { pair: 'dfcn_usdt', price: '0.00001011', trend: '1.1', timestamp: updatedAtSec },
+        dfcn_btc: { pair: 'dfcn_btc', price: '0.00000011', timestamp: updatedAtSec },
+      },
+    };
+  }
+
+  it('GET /api/market names the exchange and the market of the price, and when that market last traded', async () => {
+    const { tickerUrl, tradesUrl } = useQutradeSnapshot('snapshot-last-trade');
+    // The ticker moved a minute ago; nobody has traded for 26 hours.
+    const tickerAt = nowSec() - 60;
+    const last = trade(500, 26 * 3600, '0.00001011', '1.5');
+    const earlier = trade(499, 3 * DAY, '0.00001', '2');
+    const get = jest.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url === tickerUrl) return tickerAnswer(tickerAt);
+      if (url === tradesUrl) return exchangeAnswer([last, earlier]);
+      throw new Error(`unexpected request to ${url}`);
+    });
+    const askedAt = Date.now();
+
+    const res = await request(app).get('/api/market');
+
+    expect(res.status).toBe(200);
+    expect(marketSnapshotApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body.data).toMatchObject({
+      available: true,
+      source: 'qutrade',
+      exchange: 'Qutrade',
+      pair: 'DFCN/USDT',
+      lastTradeAt: new Date(last.timestamp * 1000).toISOString(),
+      // The fields from before keep their meaning: the ticker's time, which moves without a trade.
+      lastUpdatedAt: new Date(tickerAt * 1000).toISOString(),
+      freshness: 'fresh',
+      price: { usd: 0.00001011, btc: 0.00000011 },
+    });
+    const fetchedAt = Date.parse(res.body.data.fetchedAt);
+    expect(fetchedAt).toBeGreaterThanOrEqual(askedAt);
+    expect(fetchedAt).toBeLessThanOrEqual(Date.now());
+    // The trade list is read for the last 30 days, with the market spelled as the exchange wants it.
+    const tradesCall = get.mock.calls.find(([url]) => url === tradesUrl) as [string, { params: Record<string, unknown> }];
+    expect(tradesCall[1].params).toMatchObject({ pair: 'DFCN_USDT' });
+    const minTimestamp = Number(tradesCall[1].params.min_timestamp);
+    expect(minTimestamp).toBeGreaterThanOrEqual(Math.floor(askedAt / 1000) - 30 * DAY);
+    expect(minTimestamp).toBeLessThanOrEqual(nowSec() - 30 * DAY);
+  });
+
+  it('GET /api/market keeps the price when the trade list fails or holds no trade of the last 30 days', async () => {
+    const failing = useQutradeSnapshot('snapshot-trades-failing');
+    jest.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url === failing.tickerUrl) return tickerAnswer(nowSec());
+      return { status: 200, headers: { 'content-type': 'text/html; charset=UTF-8' }, data: EXCHANGE_HTML_ERROR_PAGE };
+    });
+
+    const failed = await request(app).get('/api/market');
+
+    expect(failed.status).toBe(200);
+    expect(failed.body.data).toMatchObject({ available: true, exchange: 'Qutrade', pair: 'DFCN/USDT', lastTradeAt: null });
+    expect(failed.body.data.price.usd).toBe(0.00001011);
+
+    jest.restoreAllMocks();
+    const quiet = useQutradeSnapshot('snapshot-trades-quiet');
+    jest.spyOn(axios, 'get').mockImplementation(async (url: string) =>
+      url === quiet.tickerUrl ? tickerAnswer(nowSec()) : exchangeAnswer([])
+    );
+
+    const none = await request(app).get('/api/market');
+
+    expect(none.body.data).toMatchObject({ available: true, pair: 'DFCN/USDT', lastTradeAt: null });
+    expect(marketSnapshotApiResponseSchema.safeParse(none.body).success).toBe(true);
+  });
+
+  it('GET /api/market does not wait more than five seconds for the trade list', async () => {
+    const { tickerUrl } = useQutradeSnapshot('snapshot-trades-slow');
+    jest.spyOn(axios, 'get').mockImplementation((url: string) =>
+      url === tickerUrl ? Promise.resolve(tickerAnswer(nowSec())) : new Promise(() => {})
+    );
+    const startedAt = Date.now();
+
+    const res = await request(app).get('/api/market');
+
+    const tookMs = Date.now() - startedAt;
+    expect(res.body.data).toMatchObject({ available: true, pair: 'DFCN/USDT', lastTradeAt: null });
+    expect(tookMs).toBeGreaterThanOrEqual(4_500);
+    expect(tookMs).toBeLessThan(8_000);
+  }, 15_000);
+
+  it('GET /api/market gives an averaged CoinGecko price as DFCN/USD, without an exchange or a last trade', async () => {
+    Object.assign(config.market, { source: 'coingecko', coingeckoId: 'snapshot-coingecko-test' });
+    const updatedAt = nowSec() - 30;
+    jest.spyOn(axios, 'get').mockResolvedValue({
+      data: { 'snapshot-coingecko-test': { usd: 0.0000101, btc: 0.00000011, usd_24h_change: 2, last_updated_at: updatedAt } },
+    });
+
+    const res = await request(app).get('/api/market');
+
+    expect(marketSnapshotApiResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body.data).toMatchObject({
+      available: true,
+      source: 'coingecko',
+      exchange: null,
+      pair: 'DFCN/USD',
+      lastTradeAt: null,
+      lastUpdatedAt: new Date(updatedAt * 1000).toISOString(),
+    });
+    expect(typeof res.body.data.fetchedAt).toBe('string');
   });
 });

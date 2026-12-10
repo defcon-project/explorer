@@ -41,6 +41,11 @@ const MARKET = {
   freshness: 'fresh',
   ageSeconds: 30,
   price: { usd: 0.000008052, btc: null, change24h: 1.5, volume24h: null, marketCap: null },
+  exchange: 'Qutrade',
+  pair: 'DFCN/USDT',
+  // The ticker moved 30 seconds ago, but the last trade was three hours ago.
+  lastTradeAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+  fetchedAt: '2026-09-05T08:00:40.000Z',
 };
 
 function api(stats: Record<string, unknown> = STATS) {
@@ -98,8 +103,13 @@ test('the dashboard metrics row shows price, supply, ROI, block time, locked col
   await page.goto('/');
 
   await expect(page.locator('.dashboard-metric')).toHaveCount(6);
-  await expectMetric(page, 'DFCN / USD', '$0.000008052');
-  await expect(metric(page, 'DFCN / USD').locator('.dashboard-market-change')).toHaveText('+1.50%');
+  await expectMetric(page, 'DFCN / USDT', '$0.000008052');
+  await expect(metric(page, 'DFCN / USDT').locator('.dashboard-market-change')).toHaveText('+1.50%');
+  // The price is the last price of one market: the tile names the exchange and when it last traded.
+  const source = metric(page, 'DFCN / USDT').locator('.dashboard-market-source');
+  await expect(source).toHaveText('Qutrade · last trade 3h ago');
+  await expect(source.locator('time')).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
+  await expect(source.locator('time')).toHaveAttribute('datetime', MARKET.lastTradeAt);
   await expectMetric(page, 'Circulating supply', '12B DFCN');
   await expect(metric(page, 'Circulating supply').locator('.dashboard-metric-value')).toHaveAttribute('title', '12,000,000,000 DFCN');
   await expectMetric(page, 'Masternode ROI', '1825.00%');
@@ -152,12 +162,20 @@ test('a figure the API does not give shows N/A, and zero transactions is still a
   await stubApi(page, without(api(stats), '/api/coin', '/api/market'));
   await page.goto('/');
 
-  await expectMetric(page, 'DFCN / USD', 'N/A');
+  await expectMetric(page, 'DFCN price', 'N/A');
+  await expect(page.locator('.dashboard-market-source')).toHaveCount(0);
   await expectMetric(page, 'Circulating supply', 'N/A');
   await expectMetric(page, 'Masternode ROI', 'N/A');
   await expectMetric(page, 'Avg block time', 'N/A');
   await expectMetric(page, 'Collateral locked', 'N/A');
   await expectMetric(page, 'Transactions (24h)', '0');
+});
+
+test('the price tile names the exchange alone when the last trade is not known @smoke', async ({ page }) => {
+  await stubApi(page, { ...api(), '/api/market': { success: true, data: { ...MARKET, lastTradeAt: null } } });
+  await page.goto('/');
+  await expectMetric(page, 'DFCN / USDT', '$0.000008052');
+  await expect(metric(page, 'DFCN / USDT').locator('.dashboard-market-source')).toHaveText('Qutrade');
 });
 
 test('without a block reward from the server the ROI shows N/A, not a figure from the coin constant @smoke', async ({ page }) => {
@@ -179,7 +197,7 @@ test('when the dashboard data fails every figure shows N/A @smoke', async ({ pag
 
 /** Waits until every figure shows its final value, so a measurement never sees "..." first. */
 async function expectFinalFigures(page: Page) {
-  await expectMetric(page, 'DFCN / USD', '$0.000008052');
+  await expectMetric(page, 'DFCN / USDT', '$0.000008052');
   await expectMetric(page, 'Circulating supply', '12B DFCN');
   await expectMetric(page, 'Masternode ROI', '1825.00%');
   await expectMetric(page, 'Avg block time', '2m 24s');

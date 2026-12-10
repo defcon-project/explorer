@@ -103,6 +103,26 @@ built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays th
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
 
+### Current price
+
+`GET /api/market` returns the current price from the configured source. With Qutrade (the
+default) `price.usd` is the last price of the configured USDT market, so it is a price in USDT,
+not a dollar average. Four fields say where the price comes from and how old it is:
+
+- `exchange`: the exchange (`Qutrade`); null for an average over many markets (CoinGecko);
+- `pair`: what `price.usd` is quoted in, as BASE/QUOTE: the market (`DFCN/USDT`), or
+  `DFCN/USD` for an average; null when there is no USD price;
+- `lastTradeAt`: the time of the newest trade on that market, read from the same trade list as
+  the price history (below) and at most a minute behind it. Null when it is not known: CoinGecko
+  gives no trades, the trade list did not answer within five seconds, or nobody traded in the
+  last 30 days;
+- `fetchedAt`: when the server read this snapshot from the source.
+
+`lastUpdatedAt` (and `freshness`, `ageSeconds` from it) is the source's own update time. On
+Qutrade that is the time of its ticker, which moves without a trade: a price can be "fresh" while
+the last trade is a day old. The home page shows the market, the exchange and the time of the
+last trade next to the price.
+
 ### Price history
 
 `GET /api/market/history?days=N` (1 to 365, default 30) returns the price points of the last N

@@ -17,7 +17,7 @@ import { watchChunkFailures } from './utils/releaseReload';
 
 watchChunkFailures();
 
-// Server-injected first-paint data (see buildBootScript in server/src/index.ts).
+// Server-injected first-paint data (see buildBootScript in server/src/services/spaBoot.service.ts).
 // Seeded with updatedAt: 0 so it renders instantly but is treated as stale —
 // React Query revalidates it in the background right after mount.
 const boot = readBootData();

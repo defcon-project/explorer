@@ -12,6 +12,7 @@ import { stakerOf, type RoleTx } from '../utils/blockRoles';
 import { normalizeBlockAmounts, normalizeTransactionAmounts } from '../utils/amounts';
 import { sendInternalError } from '../utils/validation';
 import { mapPublicSyncError } from '../utils/publicSyncError';
+import { logger } from '../utils/logger';
 
 const router = Router();
 
@@ -181,6 +182,21 @@ export async function getDashboardPayload(): Promise<DashboardPayload> {
       inFlight = null;
     }
   }
+}
+
+/**
+ * The overview the server puts into the home page's HTML. The page asks for a fresh copy as soon
+ * as it runs, so the kept snapshot, up to STALE_MAX_MS old, goes into the page at once; when it
+ * is out of date (past its TTL, or from before the latest block) it is rebuilt behind it. Only
+ * without a usable snapshot (just after a start) does the page wait for a build.
+ */
+export async function getDashboardBootPayload(): Promise<DashboardPayload> {
+  const kept = cached;
+  if (!kept || Date.now() - kept.atMs >= STALE_MAX_MS) return getDashboardPayload();
+  if (kept.generation !== generation || Date.now() - kept.atMs >= TTL_MS) {
+    getDashboardPayload().catch((error) => logger.debug('Home page overview rebuild failed:', error));
+  }
+  return kept.payload;
 }
 
 export async function prewarmDashboardOverviewCache(): Promise<void> {

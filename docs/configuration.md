@@ -90,7 +90,9 @@ Also set these in production:
   - `QUTRADE_API_BASE_URL` (the exchange's v1 API; the current price comes from here)
   - `QUTRADE_API_V2_BASE_URL` (the exchange's v2 API; the price history reads its trade list.
     Default `https://qutrade.io/api/v2`)
-  - `QUTRADE_PAIR_USDT`, `QUTRADE_PAIR_BTC`, `QUTRADE_HISTORY_PAIR`
+  - `QUTRADE_PAIR_USDT`, `QUTRADE_PAIR_BTC`, `QUTRADE_HISTORY_PAIR` (the price history needs a
+    USDT market, because its prices are published in USD; with any other market it stays
+    unavailable and the server logs a warning once)
   - `QUTRADE_TRADES_LIMIT` is no longer read: the history pages through the trade list
     itself. A leftover line in `.env` does no harm.
 - Migration:

@@ -520,6 +520,35 @@ describe('Qutrade trade history', () => {
     expect(second.trades[0].id).toBe(1);
   });
 
+  it('does not count the oldest second of a stopped load as complete: it may go on in the next page', async () => {
+    // Trades 499, 500 and 501 share one second; a page of 1000 (newest first) ends at 501.
+    const trades = tradeRun(1500, 1, 3600);
+    const shared = trades[500].timestamp;
+    trades[498].timestamp = shared;
+    trades[499].timestamp = shared;
+    const exchange = fakeExchange(trades);
+    // The first answer comes after the 45 seconds one load may spend, so the load stops after it.
+    exchange.answerDelayMs = 50_000;
+
+    const request = newMarket(NOW_SEC - 30 * DAY);
+    const first = await load(request);
+
+    expect(exchange.requests).toHaveLength(1);
+    expect(first.truncated).toBe(true);
+    expect(first.trades[0]).toMatchObject({ id: 501, timestamp: shared });
+
+    // A period that starts in that very second needs the rest of it from the exchange.
+    exchange.answerDelayMs = 0;
+    const result = await load({ ...request, fromSec: shared });
+
+    expect(exchange.requests.slice(1).map((entry) => entry.params)).toEqual([
+      { pair: 'DFCN_USDT', field: FIELDS, min_id: 1501, limit: 1000 },
+      { pair: 'DFCN_USDT', field: FIELDS, min_timestamp: shared, max_id: 500, limit: 1000 },
+    ]);
+    expect(result.truncated).toBe(false);
+    expect(result.trades.filter((trade) => trade.timestamp === shared).map((trade) => trade.id)).toEqual([499, 500, 501]);
+  });
+
   it('when more new trades arrived than one load can read, keeps the new ones and loads the older part again', async () => {
     const exchange = fakeExchange([exchangeTrade(1, NOW_SEC - 2 * DAY)]);
     const request = newMarket(NOW_SEC - 7 * DAY);

@@ -38,6 +38,19 @@ describe('server configuration', () => {
     );
   });
 
+  it("reads the exchange's v2 address for the price history, with the public API as the default", () => {
+    expect(loadConfig({}).market.qutradeApiV2BaseUrl).toBe('https://qutrade.io/api/v2');
+    expect(loadConfig({ QUTRADE_API_V2_BASE_URL: ' https://exchange.example/api/v2/ ' }).market.qutradeApiV2BaseUrl).toBe(
+      'https://exchange.example/api/v2'
+    );
+    expect(() => loadConfig({ QUTRADE_API_V2_BASE_URL: 'not-a-url' })).toThrow(
+      /QUTRADE_API_V2_BASE_URL must be a valid absolute URL/
+    );
+    expect(() => loadConfig({ QUTRADE_API_V2_BASE_URL: 'ftp://exchange.example/api/v2' })).toThrow(
+      /QUTRADE_API_V2_BASE_URL must use one of: http:, https:/
+    );
+  });
+
   it('leaves the Telegram host commands disabled unless configured', () => {
     const disabled = loadConfig({});
     expect(disabled.telegram.reindexCommand).toBe('');

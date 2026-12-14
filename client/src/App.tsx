@@ -1,8 +1,7 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/layout/Layout';
 import { applyRouteSeo } from './seo/routeSeo';
-import { trackPageView } from './utils/analytics';
 import { TEST_PAGE_ENABLED } from './utils/testPage';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -58,12 +57,6 @@ function LegacySearchRedirect() {
 
 export default function App() {
   const location = useLocation();
-  const navigationType = useNavigationType();
-
-  useEffect(() => {
-    // A new navigation type on the same path is no new page: trackPageView ignores the same path.
-    trackPageView(location.pathname, navigationType);
-  }, [location.pathname, navigationType]);
 
   useEffect(() => {
     applyRouteSeo(location.pathname);

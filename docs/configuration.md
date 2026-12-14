@@ -118,27 +118,14 @@ secrets in them.
 
 ## Analytics
 
-The web client reports page views to Google Analytics 4 by page type only (`client/src/utils/analytics.ts`).
-A page is sent as its route pattern, such as `/tx/:txid` or `/search`, with the page's generic title and
-without the query string or fragment, so no block, transaction, address, masternode or search reaches the
-measurement. A referrer from this site is reduced to its page type, one from another site to its host. The
-tag is configured with these values, so its own events (scroll, form interactions, engagement) carry them
-too, and every form has an explicit `action`, which the tag reports in place of the address bar.
-
-Two enhanced measurement options of the GA4 web data stream read the address bar themselves. Keep them off
-(Admin, Data streams, the web stream, Enhanced measurement):
-
-- under Page views, advanced settings: "Page changes based on browser history events". The client sends
-  its own page views; with this option on, every in-app navigation is counted a second time, with the full
-  URL and the previous full URL as referrer.
-- "Site search": it reads the `q` parameter of `/search` and `/masternodes` and sends it as the search term.
+The web client has no analytics or tracking tag and loads nothing from other hosts; the content security
+policy allows scripts from the site itself only. deftrack.xyz counts visits at its CDN, in front of the
+server.
 
 ## Running your own instance
 
 The client ships with deftrack.xyz defaults. In a fork, replace or remove:
 
-- the Google Analytics 4 tag (`client/index.html`, `client/public/analytics-init.js`,
-  `client/src/utils/analytics.ts`)
 - the default site URL (`DEFAULT_SITE_URL` in `shared/src/routeSeo.ts`, overridable with
   `VITE_PUBLIC_SITE_URL`) and the metadata in `client/index.html`
 - the static files in `client/public` (`robots.txt`, `sitemap.xml`, `llms*.txt`, `.well-known/`)

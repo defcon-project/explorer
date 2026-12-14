@@ -34,7 +34,7 @@ test('production-style CSP allows inert preload data to seed the real app @smoke
       label: '</script><script>window.BOOT_INJECTED=true</script>',
     } });
     await route.fulfill({ response, headers: { ...response.headers(),
-      'content-security-policy': "script-src 'self' https://www.googletagmanager.com" },
+      'content-security-policy': "script-src 'self'" },
       body: (await response.text()).replace('</head>', `${boot}</head>`) });
   });
   await page.goto('/mining');

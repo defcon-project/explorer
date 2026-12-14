@@ -217,18 +217,15 @@ app.use(
       useDefaults: true,
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://www.googletagmanager.com'],
+        scriptSrc: ["'self'"],
         // Vite/recharts inline styles require 'unsafe-inline'. Removing it
         // would break the SPA; the rest of the CSP narrows the blast radius.
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'https://www.google-analytics.com'],
+        imgSrc: ["'self'", 'data:'],
         connectSrc: [
           "'self'",
           // Only allow plaintext WebSocket in dev; production must use wss://.
           ...(config.nodeEnv === 'production' ? ['wss:'] : ['ws:', 'wss:']),
-          'https://www.google-analytics.com',
-          'https://region1.google-analytics.com',
-          'https://www.googletagmanager.com',
         ],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],

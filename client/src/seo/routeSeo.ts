@@ -43,11 +43,6 @@ function fullTitleOf(title: string): string {
   return title.includes('DefTrack') ? title : `${title} | DefTrack`;
 }
 
-/** The document title of a page. It names the kind of page only, never the object it shows. */
-export function routeTitle(pathname: string): string {
-  return fullTitleOf(resolveRouteSeo(pathname).title);
-}
-
 export function applyRouteSeo(pathname: string) {
   const siteUrl = getSiteUrl();
   const routeSeo = resolveRouteSeo(pathname);

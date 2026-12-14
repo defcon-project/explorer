@@ -6,7 +6,7 @@ import { stubApi } from './apiStub';
 // preview to HTTPS.
 const PRODUCTION_FONT_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.googletagmanager.com",
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
 ].join('; ');

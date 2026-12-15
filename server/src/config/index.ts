@@ -164,6 +164,28 @@ function parseAdminApiKey(value: string | undefined, issues: string[]): string {
   return trimmed;
 }
 
+/**
+ * Two advisories on the installed MongoDB driver (6.20, the newest that mongoose 8 allows) apply only
+ * to these two settings, and .github/audit-allowlist.json accepts them because they are refused here:
+ * - mongodb+srv:// can be redirected to another host (GHSA-qmhq-mh7j-xr7c, fixed in 7.8.0);
+ * - timeoutMS can hand one caller the reply meant for another (GHSA-77w5-j825-v4qm, fixed in 6.22.0).
+ * Keep the messages free of the address: it can hold a password.
+ */
+function checkMongoUri(uri: string, issues: string[]): void {
+  if (!/^mongodb:\/\//i.test(uri)) {
+    issues.push(
+      'MONGODB_URI must use mongodb://. An address that starts with mongodb+srv:// is refused because of a security problem in the installed MongoDB driver; list the hosts in a mongodb:// address instead.'
+    );
+  }
+  // The driver reads option names decoded and in any case.
+  const options = uri.includes('?') ? uri.slice(uri.indexOf('?') + 1) : '';
+  if ([...new URLSearchParams(options).keys()].some((name) => name.toLowerCase() === 'timeoutms')) {
+    issues.push(
+      'MONGODB_URI must not set timeoutMS because of a security problem in the installed MongoDB driver; socketTimeoutMS, connectTimeoutMS and the other timeouts are fine.'
+    );
+  }
+}
+
 function requireProductionValue(
   nodeEnv: NodeEnvironment,
   name: string,
@@ -199,9 +221,7 @@ export function loadConfig(env: Environment = process.env) {
     'MONGODB_URI',
     'mongodb://localhost:27017/defcon_explorer'
   );
-  if (!/^mongodb(?:\+srv)?:\/\//i.test(mongodbUri)) {
-    issues.push('MONGODB_URI must use mongodb:// or mongodb+srv://.');
-  }
+  checkMongoUri(mongodbUri, issues);
 
   requireProductionValue(nodeEnv, 'RPC_PASS', rpcPass, issues);
   if (nodeEnv === 'production' && preReleaseNodesApiUrl && !preReleaseNodesApiKey) {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { stubApi } from './apiStub';
 
 // The home page lists: each block names the address that made it (not the masternode it paid),
@@ -154,4 +154,62 @@ test('the blocks page names each block\'s producer, not the masternode it paid @
   await expect(firstRow.getByRole('link', { name: /DKgo69/ })).toHaveAttribute('href', `/address/${STAKER}`);
   await expect(table.locator('tbody tr').nth(8)).toContainText('Unknown');
   await expect(table).not.toContainText('DGK3yN');
+});
+
+// A transaction row is naturally taller than a block row, because of its badge, and a long donation
+// is the widest thing it can carry.
+const DONATION = { ...transfer(6), isDonation: true, donationAmount: 123_456_789.12, totalValueOut: 123_456_889.02 };
+
+const measure = (rows: Locator) => rows.evaluateAll((els) => els.map((el) => {
+  const { left, top, bottom } = el.getBoundingClientRect();
+  return { left, top, bottom, height: bottom - top, line: getComputedStyle(el).borderBottomWidth };
+}));
+
+for (const width of [1121, 1280, 1920]) {
+  test(`side by side at ${width} px, the two latest lists are level from the header to the last row @smoke`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openHome(page, { txs: [...TXS.slice(0, 8), DONATION, TXS[9]] });
+    await page.evaluate(() => document.fonts.ready);
+    const blockRows = blockList(page).locator('.latest-item-shell');
+    const txRows = txList(page).locator('.latest-item');
+    await expect(txRows).toHaveCount(10);
+    await expect(txRows.nth(8)).toContainText('Donated 123,456,789.12 DFCN');
+    await blockList(page).scrollIntoViewIfNeeded();
+
+    const blocks = [...(await measure(blockList(page).locator('.card-header'))), ...(await measure(blockRows))];
+    const txs = [...(await measure(txList(page).locator('.card-header'))), ...(await measure(txRows))];
+    expect(blocks[0].left).toBeLessThan(txs[0].left);
+    blocks.forEach((row, index) => {
+      const name = index === 0 ? 'header' : `row ${index}`;
+      expect(Math.abs(row.top - txs[index].top), `top of ${name}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(row.bottom - txs[index].bottom), `bottom of ${name}`).toBeLessThanOrEqual(1);
+    });
+
+    // The button fills its row, and opening a block changes the height of no button.
+    const buttons = blockRows.locator('.latest-item-trigger');
+    const closed = (await measure(buttons)).map((button) => button.height);
+    closed.forEach((height, index) => expect(Math.abs(height - blocks[index + 1].height)).toBeLessThanOrEqual(1));
+    await buttons.first().click();
+    await expect(blockRows.first().locator('.latest-block-reward')).toBeVisible();
+    expect((await measure(buttons)).map((button) => button.height)).toEqual(closed);
+  });
+}
+
+for (const width of [390, 800, 1120]) {
+  test(`at ${width} px the latest transactions come under the latest blocks @smoke`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openHome(page);
+    const [blocks] = await measure(blockList(page));
+    const [txs] = await measure(txList(page));
+    expect(txs.left).toBe(blocks.left);
+    expect(txs.top).toBeGreaterThanOrEqual(blocks.bottom);
+  });
+}
+
+test('a line separates the rows of both latest lists @smoke', async ({ page }) => {
+  await openHome(page);
+  const lines = [...Array<string>(9).fill('1px'), '0px'];
+  expect((await measure(blockList(page).locator('.latest-item-shell'))).map((row) => row.line)).toEqual(lines);
+  await expect(txList(page).locator('.latest-item')).toHaveCount(10);
+  expect((await measure(txList(page).locator('.latest-item'))).map((row) => row.line)).toEqual(lines);
 });

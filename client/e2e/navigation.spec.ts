@@ -205,35 +205,47 @@ test('dashboard marks a delayed market quote as stale @smoke', async ({ page }) 
   await expect(page.getByText('Market data delayed · 11h 40m ago')).toBeVisible();
 });
 
+const headerStats = (lastBlockAgoSeconds: number) => ({
+  success: true,
+  data: {
+    blockHeight: 130_000,
+    lastBlockTime: Math.floor(Date.now() / 1000) - lastBlockAgoSeconds,
+    difficulty: 1,
+    hashrate: 1,
+    connections: 8,
+    mempool: { size: 0, bytes: 0 },
+    supply: { circulating: 1, max: null },
+    blockReward: 1,
+    stakingReward: 0,
+    avgBlockTime: 150,
+    totalTransactions: 1,
+    totalAddresses: 1,
+    masternodes: 1,
+    stakingWallets: 1,
+  },
+});
+
+test('header treats a block gap under 20 minutes as normal, not as delayed @smoke', async ({ page }) => {
+  // On this proof-of-stake chain gaps of 10 to 20 minutes happen several times a day by chance.
+  await page.routeWebSocket('**/ws', (socket) => socket.close());
+  await page.unroute('**/api/**');
+  await stubApi(page, { '/api/stats': headerStats(19 * 60) });
+
+  await page.goto('/');
+  const status = page.locator('.status-chip-live').first();
+  await expect(status).toContainText('Polling');
+  await expect(status).not.toHaveClass(/degraded/);
+});
+
 test('header does not report live when the indexed chain is delayed @smoke', async ({ page }) => {
   await page.unroute('**/api/**');
-  await stubApi(page, {
-    '/api/stats': {
-      success: true,
-      data: {
-        blockHeight: 130_000,
-        lastBlockTime: Math.floor(Date.now() / 1000) - 11 * 60,
-        difficulty: 1,
-        hashrate: 1,
-        connections: 8,
-        mempool: { size: 0, bytes: 0 },
-        supply: { circulating: 1, max: null },
-        blockReward: 1,
-        stakingReward: 0,
-        avgBlockTime: 150,
-        totalTransactions: 1,
-        totalAddresses: 1,
-        masternodes: 1,
-        stakingWallets: 1,
-      },
-    },
-  });
+  await stubApi(page, { '/api/stats': headerStats(21 * 60) });
 
   await page.goto('/');
   const status = page.locator('.status-chip-live').first();
   await expect(status).toContainText('Delayed');
   await expect(status).toHaveClass(/degraded/);
-  await expect(status).toHaveAttribute('title', /Latest indexed block is .*old/);
+  await expect(status).toHaveAttribute('title', /Latest indexed block is .*old \(freshness threshold: 20m\)/);
 });
 
 test('header shows a current chain without realtime connection as healthy polling, not as a warning @smoke', async ({ page }) => {

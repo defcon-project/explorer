@@ -1,6 +1,10 @@
 import type { StatsView, SyncStatusView } from '../types/api';
 
-const CHAIN_STALE_MIN_SECONDS = 10 * 60;
+// Blocks come by chance on this proof-of-stake chain: with blocks about 2.5 minutes apart on
+// average, gaps over 10 minutes happen about a dozen times a day, gaps over 20 minutes about
+// once a day or less (measured on the chain, Oct–Dec 2026). The Telegram stall alert also
+// waits 20 minutes.
+const CHAIN_STALE_MIN_SECONDS = 20 * 60;
 // Sync status older than this is ignored, so a failed refresh never pins an old state.
 const SYNC_STATUS_MAX_AGE_MS = 120_000;
 

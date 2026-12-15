@@ -69,7 +69,7 @@ const statsWithLastBlockAgo = (seconds: number) => ({
   },
 });
 
-const delayedStats = () => statsWithLastBlockAgo(11 * 60);
+const delayedStats = () => statsWithLastBlockAgo(21 * 60);
 
 // The longest status labels leave the least room next to them. Every case must fit on one row
 // without sideways scrolling, with 40px search and menu buttons. Up to 520px the header shows the

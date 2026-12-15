@@ -66,12 +66,22 @@ function isEmptyMarker(output: RoleOutput): boolean {
   return exactSat(output?.valueSat) === 0n && addresses != null && addresses.length === 0 && output?.scriptPubKey?.hex === '';
 }
 
-/** The staker of a coinstake, or null when the transaction does not have that exact shape. */
-export function stakerOf(tx: RoleTx | null | undefined): string | null {
-  if (!tx || tx.isCoinbase === true) return null;
+/**
+ * Whether a block's second transaction is its coinstake: it spends something and opens with the empty
+ * marker. Null when the first output was stored without its script, so that nobody can tell.
+ */
+export function isCoinstake(tx: RoleTx): boolean | null {
   const vin = Array.isArray(tx.vin) ? tx.vin : [];
   const vout = Array.isArray(tx.vout) ? tx.vout : [];
-  if (vin.length === 0 || vout.length < 2 || !isEmptyMarker(vout[0])) return null;
+  if (typeof vout[0]?.scriptPubKey?.hex !== 'string') return null;
+  return tx.isCoinbase !== true && vin.length > 0 && vout.length >= 2 && isEmptyMarker(vout[0]);
+}
+
+/** The staker of a coinstake, or null when the transaction does not have that exact shape. */
+export function stakerOf(tx: RoleTx | null | undefined): string | null {
+  if (!tx || isCoinstake(tx) !== true) return null;
+  const vin = Array.isArray(tx.vin) ? tx.vin : [];
+  const vout = Array.isArray(tx.vout) ? tx.vout : [];
 
   // Every input comes from one address: the staker's own coins.
   const staker = vin[0]?.address;

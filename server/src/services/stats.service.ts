@@ -3,7 +3,7 @@ import { Address } from '../models/Address';
 import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { config } from '../config';
-import { countStakersSince } from './blockRoles.service';
+import { summarizeBlocksSince } from './blockRoles.service';
 import { getChainTip } from './chainTip.service';
 import { fetchRawMasternodes } from './masternode.service';
 import { rpcService } from './rpc.service';
@@ -321,11 +321,13 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     }
 
     const txCount30d = txTrend30d.reduce((sum, day) => sum + day.count, 0);
-    const blockCount30d = Array.from(txTrendMap.values()).reduce(
-      (sum, day) => sum + (day.blockCount || 0),
-      0
-    );
+    // The same 30 days as the transactions: the query also returns the end of the day before them.
+    const blockCount30d = txTrend30d.reduce((sum, day) => sum + (txTrendMap.get(day.date)?.blockCount || 0), 0);
     const avgTxPerBlock30d = blockCount30d > 0 ? Math.round((txCount30d / blockCount30d) * 100) / 100 : 0;
+
+    // Every block of the last 24 hours, to the second, like txCount24h. The hourly list below leaves out
+    // the rest of the hour in which the 24 hours began, so adding up its hours gives fewer.
+    const blockCount24h = flow24hAgg.reduce((sum, row) => sum + (row.blockCount || 0), 0);
 
     const flow24hMap = new Map<string, { blocks: number; txs: number }>();
     for (const row of flow24hAgg as Array<{ _id: string; txCount: number; blockCount: number }>) {
@@ -358,6 +360,7 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     let mintSat = 0n;
     let masternodes: number | undefined;
     let stakingWallets: number | undefined;
+    let transferValue24h: number | undefined;
     let stakingRewardSat = 0n;
 
     try {
@@ -436,9 +439,11 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     }
 
     try {
-      // Different addresses that staked a block in the last day, read from each coinstake.
-      // (`minedBy` is the coinbase payee, which in a proof-of-stake block is the masternode.)
-      stakingWallets = await countStakersSince(oneDayAgo);
+      // Stakers are read from each coinstake: `minedBy` is the coinbase payee, which in a
+      // proof-of-stake block is the masternode.
+      const lastDay = await summarizeBlocksSince(oneDayAgo);
+      stakingWallets = lastDay.stakers;
+      if (lastDay.transferSat != null) transferValue24h = satToCoin(lastDay.transferSat);
     } catch {
       // Optional
     }
@@ -458,7 +463,9 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
       stakingReward: satToCoin(stakingRewardSat),
       avgBlockTime,
       txCount24h,
+      blockCount24h,
       totalValueTransferred24h,
+      transferValue24h,
       txCount30d,
       avgTxPerBlock30d,
       txTrend30d,

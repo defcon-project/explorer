@@ -22,9 +22,19 @@ export const statsDataSchema = z.object({
   stakingReward: nonNegativeNumber,
   avgBlockTime: nonNegativeNumber,
   txCount24h: nonNegativeInteger,
-  totalValueTransferred24h: nonNegativeNumber,
+  blockCount24h: nonNegativeInteger
+    .optional()
+    .describe('Blocks of the last 24 hours, to the second: the same window as txCount24h.'),
+  totalValueTransferred24h: nonNegativeNumber.describe(
+    'Every output of the last 24 hours in DFCN. Includes block rewards and the staked coins that return to the staker, so it is not the amount transferred; see transferValue24h.'
+  ),
+  transferValue24h: nonNegativeNumber
+    .optional()
+    .describe(
+      'Outputs of ordinary transactions of the last 24 hours in DFCN, change included; block rewards and stakes are left out. Absent when the reward or the stake of a block is not known.'
+    ),
   txCount30d: nonNegativeInteger,
-  avgTxPerBlock30d: nonNegativeNumber,
+  avgTxPerBlock30d: nonNegativeNumber.describe('Transactions per block over the 30 days of txTrend30d.'),
   txTrend30d: z.array(
     z.object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

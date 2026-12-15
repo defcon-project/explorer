@@ -407,14 +407,14 @@ export default function DashboardPage() {
     writeHideRewards(hide);
   };
 
-  const totalValueTransferred24h =
-    typeof stats?.totalValueTransferred24h === 'number' ? stats.totalValueTransferred24h : null;
+  // The three figures of the 24-hour card cover the same 24 hours, to the second; the hourly list does
+  // not, so nothing here adds up its hours. A figure the server did not send is unknown, not 0.
+  const transferValue24h = typeof stats?.transferValue24h === 'number' ? stats.transferValue24h : null;
+  const blockCount24h = typeof stats?.blockCount24h === 'number' ? stats.blockCount24h : null;
   const txCount24h = typeof stats?.txCount24h === 'number' ? stats.txCount24h : null;
   const flow24h = stats?.flow24h ?? EMPTY_FLOW;
-  // Without the hourly flow there is no count: 0 would say that the chain made no block in a day.
-  const flow24hBlocks = Array.isArray(stats?.flow24h) ? flow24h.reduce((sum, point) => sum + point.blocks, 0) : null;
   const avgTxPerBlock24h =
-    flow24hBlocks != null && flow24hBlocks > 0 && txCount24h != null ? txCount24h / flow24hBlocks : null;
+    blockCount24h != null && blockCount24h > 0 && txCount24h != null ? txCount24h / blockCount24h : null;
   // The newest hour counts as still filling up until it ends; checked again every minute.
   const nowMs = useMinuteClock();
   const flowPoints = useMemo(() => buildFlowChartPoints(flow24h, nowMs), [flow24h, nowMs]);
@@ -654,7 +654,7 @@ export default function DashboardPage() {
         <div className="flow-kpis">
           <div className="flow-kpi">
             <span>Blocks (24h)</span>
-            <strong>{overviewLoading ? '...' : flow24hBlocks != null ? formatNumber(flow24hBlocks) : 'n/a'}</strong>
+            <strong>{overviewLoading ? '...' : blockCount24h != null ? formatNumber(blockCount24h) : 'n/a'}</strong>
           </div>
           <div className="flow-kpi">
             <span>Avg tx/block (24h)</span>
@@ -666,13 +666,16 @@ export default function DashboardPage() {
                   : 'n/a'}
             </strong>
           </div>
-          <div className="flow-kpi">
-            <span>Transferred (24h)</span>
+          <div
+            className="flow-kpi"
+            title="Outputs of ordinary transactions, change included. Block rewards and stakes are left out."
+          >
+            <span>Transfer volume (24h)</span>
             <strong>
               {overviewLoading
                 ? '...'
-                : totalValueTransferred24h != null
-                  ? `~ ${formatCompactCoin(totalValueTransferred24h)} DFCN`
+                : transferValue24h != null
+                  ? `~ ${formatCompactCoin(transferValue24h)} DFCN`
                   : 'n/a'}
             </strong>
           </div>

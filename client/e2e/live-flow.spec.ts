@@ -38,7 +38,7 @@ async function openHome(page: Page, now: Date, points = FLOW, goToChart = true) 
   // A running clock from `now`: a frozen Date.now stops the chart's throttled mouse handler after
   // its first call, which no real browser does.
   await page.clock.install({ time: now });
-  await stubApi(page, { '/api/dashboard/overview': { success: true, data: { stats: { flow24h: points }, blocks: [], txs: [] } } });
+  await stubApi(page, { '/api/dashboard/overview': { success: true, data: { stats: { flow24h: points, blockCount24h: 568 }, blocks: [], txs: [] } } });
   await page.goto('/');
   // The chart's code is asked for when the visitor comes near its card.
   if (goToChart) await page.locator('.flow-card').scrollIntoViewIfNeeded();
@@ -208,7 +208,7 @@ const txRow = (n: number) => ({
   vout: [{ value: 12.5, scriptPubKey: { type: 'pubkeyhash', addresses: ['D9NofFTND226dT475V33QaHU9LKHK7UwVe'] } }],
 });
 const OVERVIEW_WITH_ROWS = {
-  stats: { flow24h: FLOW },
+  stats: { flow24h: FLOW, blockCount24h: 568 },
   blocks: Array.from({ length: 10 }, (_, n) => blockRow(n)),
   txs: Array.from({ length: 10 }, (_, n) => txRow(n)),
 };

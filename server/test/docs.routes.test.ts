@@ -54,6 +54,14 @@ describe('docs routes', () => {
       type: 'integer',
       minimum: 0,
     });
+    // The two 24-hour amounts are easy to mix up, so the document says what each one counts. The newer
+    // fields are optional: an answer without them still fits.
+    const stats = res.body.components.schemas.StatsApiResponse.properties.data;
+    expect(stats.properties.totalValueTransferred24h.description).toMatch(/^Every output .*block rewards and the staked coins/);
+    expect(stats.properties.transferValue24h.description).toMatch(/change included; block rewards and stakes are left out/);
+    expect(stats.required).toContain('totalValueTransferred24h');
+    expect(stats.required).not.toContain('transferValue24h');
+    expect(stats.required).not.toContain('blockCount24h');
     expect(res.body.components.schemas.SearchApiResponse.properties.data.anyOf).toHaveLength(3);
     expect(res.body.components.schemas.MarketHistoryApiResponse.properties.data.properties.status.enum).toEqual([
       'ok',

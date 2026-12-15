@@ -1,6 +1,6 @@
 import { Block } from '../src/models/Block';
 import { Transaction } from '../src/models/Transaction';
-import { countStakersSince } from '../src/services/blockRoles.service';
+import { summarizeBlocksSince } from '../src/services/blockRoles.service';
 
 const marker = { valueSat: '0', scriptPubKey: { addresses: [], hex: '' } };
 const coinstake = (txid: string, staker: string) => ({
@@ -9,7 +9,7 @@ const coinstake = (txid: string, staker: string) => ({
 });
 const query = <T>(value: T) => ({ select: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(value) });
 
-describe('countStakersSince', () => {
+describe('summarizeBlocksSince: stakers', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -22,9 +22,9 @@ describe('countStakersSince', () => {
       coinstake('cs1', 'DStakerA'), coinstake('cs2', 'DStakerB'), coinstake('cs3', 'DStakerA'),
     ]) as never);
 
-    await expect(countStakersSince(1_700_000_000)).resolves.toBe(2);
+    await expect(summarizeBlocksSince(1_700_000_000)).resolves.toMatchObject({ stakers: 2 });
     expect(blockFind).toHaveBeenCalledWith({ time: { $gte: 1_700_000_000 } });
-    expect(txFind).toHaveBeenCalledWith({ txid: { $in: ['cs1', 'cs2', 'cs3'] } });
+    expect(txFind).toHaveBeenCalledWith({ txid: { $in: ['cb1', 'cs1', 'cb2', 'cs2', 'cb3', 'cs3', 'cb4'] } });
   });
 
   it('is unknown, not zero, when no block in the window has a readable coinstake', async () => {
@@ -33,14 +33,71 @@ describe('countStakersSince', () => {
       { txid: 'tx1', isCoinbase: false, vin: [{ address: 'DA' }, { address: 'DB' }], vout: [marker] },
     ]) as never);
 
-    await expect(countStakersSince(1_700_000_000)).resolves.toBeUndefined();
+    expect((await summarizeBlocksSince(1_700_000_000)).stakers).toBeUndefined();
   });
 
   it('does not query transactions when no block is in the window', async () => {
     jest.spyOn(Block, 'find').mockReturnValue(query([]) as never);
     const txFind = jest.spyOn(Transaction, 'find');
 
-    await expect(countStakersSince(1_700_000_000)).resolves.toBeUndefined();
+    expect((await summarizeBlocksSince(1_700_000_000)).stakers).toBeUndefined();
     expect(txFind).not.toHaveBeenCalled();
+  });
+});
+
+describe('summarizeBlocksSince: what ordinary transactions paid', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const reward = (txid: string, out: string) => ({
+    txid, isCoinbase: true, vin: [{}], totalValueOutSat: out, vout: [marker, { valueSat: out, scriptPubKey: { addresses: ['DNode'], hex: '76' } }],
+  });
+  const stake = (txid: string, out: string) => ({ ...coinstake(txid, 'DStakerA'), totalValueOutSat: out });
+  const payment = (txid: string, out: string) => ({
+    txid, isCoinbase: false, vin: [{ address: 'DA' }], totalValueOutSat: out, vout: [{ valueSat: out, scriptPubKey: { addresses: ['DB'], hex: '76' } }],
+  });
+  async function transferSat(blocks: unknown[], txs: unknown[]) {
+    jest.spyOn(Block, 'find').mockReturnValue(query(blocks) as never);
+    jest.spyOn(Transaction, 'find').mockReturnValue(query(txs) as never);
+    return (await summarizeBlocksSince(1_700_000_000)).transferSat;
+  }
+
+  it('is the total of each block without its reward and its stake, to the satoshi', async () => {
+    await expect(transferSat(
+      [{ txids: ['cb1', 'cs1'], totalValueOutSat: '900719925474099312' }, { txids: ['cb2', 'cs2'], totalValueOutSat: '1500' }],
+      [reward('cb1', '1000'), stake('cs1', '900719925474098305'), reward('cb2', '1000'), stake('cs2', '500')],
+    )).resolves.toBe(7n);
+  });
+
+  it('keeps the second transaction of a mined block, which is a payment and not a stake', async () => {
+    await expect(transferSat(
+      [{ txids: ['cb1', 'tx1'], totalValueOutSat: '1300' }, { txids: ['cb2'], totalValueOutSat: '1000' }],
+      [reward('cb1', '1000'), payment('tx1', '300'), reward('cb2', '1000')],
+    )).resolves.toBe(300n);
+  });
+
+  it('leaves out a stake of coins from several addresses, whose staker is unknown', async () => {
+    const shared = { ...stake('cs1', '500'), vin: [{ address: 'DA' }, { address: 'DB' }] };
+    await expect(transferSat([{ txids: ['cb1', 'cs1'], totalValueOutSat: '1800' }], [reward('cb1', '1000'), shared])).resolves.toBe(300n);
+  });
+
+  it('is zero when the day has no block', async () => {
+    await expect(transferSat([], [])).resolves.toBe(0n);
+  });
+
+  it.each([
+    ['the coinbase is not indexed', { txids: ['cb1', 'cs1'], totalValueOutSat: '1800' }, [stake('cs1', '500')]],
+    ['the second transaction is not indexed', { txids: ['cb1', 'cs1'], totalValueOutSat: '1800' }, [reward('cb1', '1000')]],
+    ['the first transaction is not a coinbase', { txids: ['tx1', 'cs1'], totalValueOutSat: '1800' }, [payment('tx1', '1000'), stake('cs1', '500')]],
+    ['the block has no total', { txids: ['cb1', 'cs1'] }, [reward('cb1', '1000'), stake('cs1', '500')]],
+    ['the stake has no total', { txids: ['cb1', 'cs1'], totalValueOutSat: '1800' }, [reward('cb1', '1000'), coinstake('cs1', 'DStakerA')]],
+    ['the block has no transaction list', { totalValueOutSat: '1800' }, []],
+    ['the reward and the stake exceed the block', { txids: ['cb1', 'cs1'], totalValueOutSat: '1400' }, [reward('cb1', '1000'), stake('cs1', '500')]],
+    ['the script of the second transaction was not stored', { txids: ['cb1', 'cs1'], totalValueOutSat: '1800' },
+      [reward('cb1', '1000'), { ...stake('cs1', '500'), vout: [{ valueSat: '0', scriptPubKey: { addresses: [] } }, { valueSat: '500', scriptPubKey: { addresses: ['DStakerA'] } }] }]],
+  ])('is unknown for the whole day when in one block %s', async (_case, broken, txs) => {
+    const sound = { txids: ['cb9', 'cs9'], totalValueOutSat: '1600' };
+    await expect(transferSat([sound, broken], [reward('cb9', '1000'), stake('cs9', '500'), ...txs])).resolves.toBeUndefined();
   });
 });

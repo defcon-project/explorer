@@ -17,7 +17,9 @@ const STATS = {
   stakingReward: 500,
   avgBlockTime: 144,
   txCount24h: 1_234,
+  blockCount24h: 600,
   totalValueTransferred24h: 5_000_000,
+  transferValue24h: 1_000_000,
   txCount30d: 30_000,
   avgTxPerBlock30d: 2,
   txTrend30d: [],
@@ -118,6 +120,25 @@ test('the dashboard metrics row shows price, supply, ROI, block time, locked col
   await expectMetric(page, 'Transactions (24h)', '1,234');
   // The 24h transaction count is shown once, in the row, not again in Live Flow.
   await expect(page.getByText('Transactions (24h)', { exact: true })).toHaveCount(1);
+});
+
+test('the 24h card shows the blocks and the transfers of exactly the last 24 hours @smoke', async ({ page }) => {
+  // Measured live on 2026-12-15. The hourly list misses the 12 blocks of the hour the window began in,
+  // and nearly all of the 302 million DFCN in the outputs were stakes.
+  const hour = (n: number) => `${new Date(Date.UTC(2026, 11, 14, 19 + n)).toISOString().slice(0, 13)}:00:00Z`;
+  const flow24h = Array.from({ length: 24 }, (_, n) => ({ hour: hour(n), blocks: n === 23 ? 5 : 24, txs: 50 }));
+  expect(flow24h.reduce((sum, point) => sum + point.blocks, 0)).toBe(557);
+  await stubApi(page, api({
+    ...STATS, flow24h, txCount24h: 1_256, blockCount24h: 569, totalValueTransferred24h: 302_311_539.98, transferValue24h: 13_003_328.31,
+  }));
+  await page.goto('/');
+
+  const figure = (label: string) => page.locator('.flow-kpi').filter({ has: page.locator(`span:text-is("${label}")`) });
+  await expect(figure('Blocks (24h)').locator('strong')).toHaveText('569');
+  await expect(figure('Avg tx/block (24h)').locator('strong')).toHaveText('2.21');
+  await expect(figure('Transfer volume (24h)').locator('strong')).toHaveText('~ 13M DFCN');
+  await expect(figure('Transfer volume (24h)')).toHaveAttribute('title', /change included\. Block rewards and stakes are left out\.$/);
+  await expect(page.getByText('302')).toHaveCount(0);
 });
 
 test('the Rewards page and the dashboard show the same masternode ROI @smoke', async ({ page }) => {

@@ -35,7 +35,7 @@ const rows = (count: number) => ({
   transfers: Array.from({ length: count }, (_, n) => transfer(n)),
 });
 const overviewData = (extra: Record<string, unknown> = {}) => ({
-  stats: { flow24h: flowOfLastDay(), txCount24h: 1440 }, ...rows(10), ...extra,
+  stats: { flow24h: flowOfLastDay(), txCount24h: 1440, blockCount24h: 600 }, ...rows(10), ...extra,
 });
 
 /** Serves the overview. It can fail (503), answer 200 with something else, be held back, or carry other data. */
@@ -137,7 +137,7 @@ test('an overview that fails to load is not shown as an empty chain, and can be 
   // No figure that could not be counted: not "0 blocks in 24 hours".
   await expect(flowFigure(page, 'Blocks (24h)')).toHaveText('n/a');
   await expect(flowFigure(page, 'Avg tx/block (24h)')).toHaveText('n/a');
-  await expect(flowFigure(page, 'Transferred (24h)')).toHaveText('n/a');
+  await expect(flowFigure(page, 'Transfer volume (24h)')).toHaveText('n/a');
 
   served.mend();
   await blockList(page).getByRole('button', { name: 'Try again' }).click();
@@ -409,25 +409,29 @@ test('a page that is offline and has no rows says the data is not available @smo
 });
 
 test('an overview without rows is an empty chain view, not a failure @smoke', async ({ page }) => {
-  await serveOverview(page, { stats: { flow24h: [], txCount24h: 0 }, ...rows(0) });
+  await serveOverview(page, { stats: { flow24h: [], txCount24h: 0, blockCount24h: 0 }, ...rows(0) });
   await page.goto('/');
 
   await expect(blockList(page)).toContainText('No blocks available yet.');
   await expect(txList(page)).toContainText('No transactions available yet.');
   await expect(flowCard(page)).toContainText('Waiting for 24h flow data...');
-  // The server counted the hours and found no block: that is a figure.
+  // The server counted and found no block: that is a figure.
   await expect(flowFigure(page, 'Blocks (24h)')).toHaveText('0');
   await expect(page.getByText('not available right now')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await expect(staleNotice(page)).toHaveCount(0);
 });
 
-test('an answer without the hourly flow gives no 24h block count @smoke', async ({ page }) => {
-  await serveOverview(page, { stats: {}, ...rows(10) });
+test('24h figures an older server does not send are n/a, not 0 and not another figure @smoke', async ({ page }) => {
+  // Before 2026-12 the server sent the hourly flow and the total of all outputs, stakes included.
+  const stats = { flow24h: flowOfLastDay(), txCount24h: 1440, totalValueTransferred24h: 302_311_539.98 };
+  await serveOverview(page, { stats, ...rows(10) });
   await page.goto('/');
 
   await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
   await expect(flowFigure(page, 'Blocks (24h)')).toHaveText('n/a');
+  await expect(flowFigure(page, 'Avg tx/block (24h)')).toHaveText('n/a');
+  await expect(flowFigure(page, 'Transfer volume (24h)')).toHaveText('n/a');
 });
 
 test('while the first overview is on its way the page says it is loading @smoke', async ({ page }) => {

@@ -103,6 +103,18 @@ built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays th
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
 
+### The last 24 hours in `/api/stats`
+
+`txCount24h`, `blockCount24h` and the two amounts below cover the last 24 hours to the second. `flow24h`
+lists the current UTC hour so far and the 23 full hours before it, so its blocks can add up to fewer
+than `blockCount24h`.
+
+- `transferValue24h` is what ordinary transactions paid out, in DFCN. Change that goes back to the sender
+  is included, because the chain does not mark it. Block rewards and stakes are left out. The field is
+  absent when the reward or the stake of one of the blocks is not known.
+- `totalValueTransferred24h` adds up every output, with the block rewards and the staked coins that return
+  to the staker. Those are most of it, so do not read it as the amount transferred.
+
 ### Current price
 
 `GET /api/market` returns the current price from the configured source. With Qutrade (the

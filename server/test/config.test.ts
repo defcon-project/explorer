@@ -1,5 +1,8 @@
 import { ConfigurationError, loadConfig } from '../src/config';
 
+// A made-up database login, kept apart from the addresses so that none here looks like a real one.
+const login = (password: string) => `user:${password}`;
+
 describe('server configuration', () => {
   it('returns typed development defaults from an empty environment', () => {
     const parsed = loadConfig({});
@@ -108,6 +111,45 @@ describe('server configuration', () => {
           'DNS_SEEDER_API_URL must be a valid absolute URL.',
         ])
       );
+    }
+  });
+
+  it('refuses a mongodb+srv:// address, which the installed driver does not resolve safely', () => {
+    for (const uri of [`mongodb+srv://${login('secret')}@cluster.example.com/explorer`, 'MongoDB+SRV://cluster.example.com/explorer']) {
+      expect(() => loadConfig({ MONGODB_URI: uri })).toThrow(/MONGODB_URI must use mongodb:\/\/\..*mongodb\+srv:\/\/ is refused/);
+    }
+    expect(() => loadConfig({ MONGODB_URI: 'http://127.0.0.1:27017/explorer' })).toThrow(/MONGODB_URI must use mongodb:\/\/\./);
+  });
+
+  it('refuses the timeoutMS option in the MongoDB address, however it is written', () => {
+    for (const query of ['timeoutMS=5000', 'authSource=admin&timeoutms=5000', 'TIMEOUTMS=0&authSource=admin', 'timeout%4DS=5000']) {
+      expect(() => loadConfig({ MONGODB_URI: `mongodb://127.0.0.1:27017/explorer?${query}` }), query).toThrow(
+        /MONGODB_URI must not set timeoutMS/
+      );
+    }
+  });
+
+  it('names the problem with the MongoDB address without repeating its password', () => {
+    for (const uri of [`mongodb+srv://${login('secret')}@cluster.example.com/explorer`, `mongodb://${login('secret')}@127.0.0.1/explorer?timeoutMS=1`]) {
+      let message = '';
+      try {
+        loadConfig({ MONGODB_URI: uri });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain('MONGODB_URI');
+      expect(message).not.toContain('secret');
+    }
+  });
+
+  it('accepts ordinary MongoDB addresses, with a password, several hosts or the other timeouts', () => {
+    for (const uri of [
+      'mongodb://127.0.0.1:27017/defcon_explorer',
+      `mongodb://${login('timeoutMS')}@127.0.0.1:27017/defcon_explorer?authSource=defcon_explorer`,
+      'mongodb://one.example:27017,two.example:27017/explorer?replicaSet=rs0&tls=true',
+      'mongodb://127.0.0.1/explorer?connectTimeoutMS=1&socketTimeoutMS=2&serverSelectionTimeoutMS=3&waitQueueTimeoutMS=4&wtimeoutMS=5',
+    ]) {
+      expect(loadConfig({ MONGODB_URI: ` ${uri} ` }).mongodb.uri).toBe(uri);
     }
   });
 

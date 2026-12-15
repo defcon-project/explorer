@@ -47,7 +47,8 @@ Also set these in production:
 - Server:
   - `NODE_ENV` (`development`, `test` or `production`), `PORT` (default `3001`)
 - Database:
-  - `MONGODB_URI`
+  - `MONGODB_URI` (a `mongodb://` address; `mongodb+srv://` and the `timeoutMS` option are refused at startup,
+    because the installed MongoDB driver has a known security problem with each)
 - Daemon RPC:
   - `RPC_HOST`, `RPC_PORT` (default `8193`), `RPC_USER`, `RPC_PASS`, `RPC_TIMEOUT`
 - HTTP, proxy and rate limiting:

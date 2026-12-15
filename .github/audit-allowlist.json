@@ -17,6 +17,18 @@
       "package": "zod",
       "reason": "The fix is in zod 4; the workspaces use 3.25, and moving to 4 is a larger change of its own.",
       "until": "2027-01-31"
+    },
+    {
+      "id": "GHSA-qmhq-mh7j-xr7c",
+      "package": "mongodb",
+      "reason": "Only mongodb+srv:// addresses are affected, and the server refuses them at startup. The fix is in mongodb 7.8, which needs mongoose 9, a larger change of its own.",
+      "until": "2027-01-31"
+    },
+    {
+      "id": "GHSA-77w5-j825-v4qm",
+      "package": "mongodb",
+      "reason": "Only the timeoutMS option is affected; the code does not set it, and the server refuses it in the database address. The fix is in mongodb 6.22, but mongoose 8 asks for 6.20.",
+      "until": "2027-01-31"
     }
   ]
 }

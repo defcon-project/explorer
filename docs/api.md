@@ -114,6 +114,11 @@ than `blockCount24h`.
   absent when the reward or the stake of one of the blocks is not known.
 - `totalValueTransferred24h` adds up every output, with the block rewards and the staked coins that return
   to the staker. Those are most of it, so do not read it as the amount transferred.
+- `stakingWallets` counts the wallets that won a block. A stake spends only coins of the wallet that signs
+  it, and since v23.1 a wallet gathers coins from its other addresses into a winning stake, so the
+  addresses one stake spends count as one wallet, and so do stakes that share an address. A wallet whose
+  addresses never stake together in the 24 hours still counts once per address. The field is absent when
+  no block of the day has a readable stake.
 
 ### Current price
 

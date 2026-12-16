@@ -444,7 +444,7 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
 
     try {
       // Stakers are read from each coinstake: `minedBy` is the coinbase payee, which in a
-      // proof-of-stake block is the masternode.
+      // proof-of-stake block is the masternode. The addresses one coinstake spends count as one wallet.
       const lastDay = await summarizeBlocksSince(oneDayAgo);
       stakingWallets = lastDay.stakers;
       if (lastDay.transferSat != null) transferValue24h = satToCoin(lastDay.transferSat);

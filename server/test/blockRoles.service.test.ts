@@ -27,16 +27,46 @@ describe('summarizeBlocksSince: stakers', () => {
     expect(txFind).toHaveBeenCalledWith({ txid: { $in: ['cb1', 'cs1', 'cb2', 'cs2', 'cb3', 'cs3', 'cb4'] } });
   });
 
-  it('counts a stake that gathers coins from several addresses once, under the owner of its first input', async () => {
-    jest.spyOn(Block, 'find').mockReturnValue(query([{ txids: ['cb1', 'cs1'] }, { txids: ['cb2', 'cs2'] }]) as never);
-    const gathered = {
-      ...coinstake('cs2', 'DStakerB'),
-      vin: [{ address: 'DStakerB' }, { address: 'DStakerA' }, { address: 'DOther' }],
-    };
-    jest.spyOn(Transaction, 'find').mockReturnValue(query([coinstake('cs1', 'DStakerA'), gathered]) as never);
+  /** A coinstake whose first input is `staker` and whose other inputs come from `more`. */
+  const gathering = (txid: string, staker: string, ...more: Array<string | undefined>) => ({
+    ...coinstake(txid, staker),
+    vin: [{ address: staker }, ...more.map((address) => ({ address }))],
+  });
+  async function stakersOf(txs: unknown[]) {
+    jest.spyOn(Block, 'find').mockReturnValue(query(txs.map((_, i) => ({ txids: [`cb${i}`, `cs${i}`] }))) as never);
+    jest.spyOn(Transaction, 'find').mockReturnValue(query(txs) as never);
+    return (await summarizeBlocksSince(1_700_000_000)).stakers;
+  }
 
-    // DStakerA staked block 1 itself and only gave a coin to block 2; DOther staked nothing.
-    expect((await summarizeBlocksSince(1_700_000_000)).stakers).toBe(2);
+  it('counts one wallet when its stake gathers coins from its other addresses', async () => {
+    // Core's wallet spends only its own coins in a coinstake, so the addresses of one coinstake belong
+    // to one wallet. DStakerA staked block 0 itself and gave a coin to block 1, which DStakerB won.
+    await expect(stakersOf([coinstake('cs0', 'DStakerA'), gathering('cs1', 'DStakerB', 'DStakerA', 'DOther')])).resolves.toBe(1);
+  });
+
+  it('joins addresses into one wallet across blocks, through any address two stakes share', async () => {
+    // Block 1 joins DB with DC, block 2 joins DD with DE; block 3 shows DC and DD in one wallet too.
+    await expect(stakersOf([
+      gathering('cs0', 'DA', 'DB'), gathering('cs1', 'DC', 'DB'), gathering('cs2', 'DD', 'DE'), gathering('cs3', 'DE', 'DC'),
+    ])).resolves.toBe(1);
+  });
+
+  it('joins a long chain of stakes, each gathering a coin from the address that won the stake before', async () => {
+    const chain = Array.from({ length: 8 }, (_, i) => gathering(`cs${i}`, `D${i + 1}`, `D${i}`));
+    await expect(stakersOf(chain)).resolves.toBe(1);
+  });
+
+  it('keeps wallets apart that never stake together', async () => {
+    await expect(stakersOf([
+      gathering('cs0', 'DA', 'DB'), gathering('cs1', 'DB', 'DA'), gathering('cs2', 'DC', 'DD'), coinstake('cs3', 'DE'),
+    ])).resolves.toBe(3);
+  });
+
+  it('ignores inputs without an address, and never joins the inputs of a transaction that is not a readable coinstake', async () => {
+    const notAStake = { txid: 'cs2', isCoinbase: false, vin: [{ address: 'DA' }, { address: 'DB' }], vout: [marker] };
+    await expect(stakersOf([gathering('cs0', 'DA', undefined, ''), coinstake('cs1', 'DB'), notAStake])).resolves.toBe(2);
+    // Two wallets that both spend an input without an address stay two.
+    await expect(stakersOf([gathering('cs0', 'DA', undefined, ''), gathering('cs1', 'DB', undefined, '')])).resolves.toBe(2);
   });
 
   it('is unknown, not zero, when no block in the window has a readable coinstake', async () => {

@@ -64,8 +64,59 @@ function transferSatOf(block: SummaryBlock, txById: Map<unknown, RewardTx>): big
   return transferSat >= 0n ? transferSat : null;
 }
 
+/**
+ * Groups the addresses that staked into wallets. A coinstake spends only coins of the wallet that
+ * signs it (Core's -stakecombine gathers the wallet's own coins, from its other addresses too), so
+ * every address among its inputs belongs to the staker's wallet, and two stakes that share an
+ * address are one wallet. A wallet whose addresses never stake together in the window still counts
+ * once per address.
+ */
+class StakerWallets {
+  private readonly parent = new Map<string, string>();
+  private readonly stakers = new Set<string>();
+
+  private root(address: string): string {
+    let node = address;
+    let up = this.parent.get(node);
+    while (up !== undefined && up !== node) {
+      // Skip a step on the way up, so later lookups are shorter.
+      const grand = this.parent.get(up) ?? up;
+      this.parent.set(node, grand);
+      node = grand;
+      up = this.parent.get(node);
+    }
+    return node;
+  }
+
+  private join(a: string, b: string): void {
+    if (!this.parent.has(a)) this.parent.set(a, a);
+    if (!this.parent.has(b)) this.parent.set(b, b);
+    const ra = this.root(a);
+    const rb = this.root(b);
+    if (ra !== rb) this.parent.set(rb, ra);
+  }
+
+  /** Records a coinstake that `staker` won. */
+  add(staker: string, coinstake: RoleTx): void {
+    this.stakers.add(staker);
+    this.join(staker, staker);
+    for (const input of Array.isArray(coinstake.vin) ? coinstake.vin : []) {
+      const address = input?.address;
+      if (typeof address === 'string' && address !== '') this.join(staker, address);
+    }
+  }
+
+  /** How many wallets won a block. */
+  count(): number {
+    return new Set([...this.stakers].map((staker) => this.root(staker))).size;
+  }
+}
+
 export interface RecentBlocksSummary {
-  /** How many different addresses staked a block, read from each coinstake; undefined when none is identifiable. */
+  /**
+   * How many wallets staked a block, read from each coinstake, with the addresses that one coinstake
+   * spends counted as one wallet; undefined when no staker is identifiable.
+   */
   stakers: number | undefined;
   /**
    * What ordinary transactions paid out, change included: each block's total without its reward and
@@ -94,13 +145,15 @@ export async function summarizeBlocksSince(sinceTime: number): Promise<RecentBlo
     .lean<RewardTx[]>();
   const txById = new Map(txs.map((tx) => [tx.txid, tx]));
 
-  const stakers = new Set<string>();
+  const wallets = new StakerWallets();
   let transferSat: bigint | undefined = 0n;
   for (const block of blocks) {
-    const staker = Array.isArray(block.txids) ? stakerOf(txById.get(block.txids[1])) : null;
-    if (staker) stakers.add(staker);
+    const coinstake = Array.isArray(block.txids) ? txById.get(block.txids[1]) : undefined;
+    const staker = stakerOf(coinstake);
+    if (staker && coinstake) wallets.add(staker, coinstake);
     const sat = transferSatOf(block, txById);
     transferSat = sat == null || transferSat == null ? undefined : transferSat + sat;
   }
-  return { stakers: stakers.size > 0 ? stakers.size : undefined, transferSat };
+  const stakers = wallets.count();
+  return { stakers: stakers > 0 ? stakers : undefined, transferSat };
 }

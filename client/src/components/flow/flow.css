@@ -315,9 +315,9 @@
   text-align: center;
 }
 
-.searchv2-pagination-label {
-  color: var(--text-secondary);
-  padding: 0.5rem 1rem;
+/* Rows of the page before, standing in while the next page loads. */
+.address-tx-rows[aria-busy='true'] {
+  opacity: 0.55;
 }
 
 

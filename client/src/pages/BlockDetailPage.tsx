@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -9,11 +8,14 @@ import {
   HiOutlineArrowTrendingUp,
 } from 'react-icons/hi2';
 import { fetchBlock, fetchBlockTxs } from '../services/api';
+import { usePagedQuery } from '../hooks/usePagedQuery';
 import BlockRoleRows from '../components/BlockRoleRows';
 import { formatNumber, truncateHash, formatAge, formatDate, formatBytes, formatCoin } from '../utils/formatters';
 import { blockPath, txPath } from '../utils/routes';
 import CopyButton from '../components/ui/CopyButton';
 import StatePanel from '../components/ui/StatePanel';
+import Pager from '../components/ui/Pager';
+import RefreshFailedNote from '../components/ui/RefreshFailedNote';
 import { getErrorMessage, isNotFoundError, retryFailedRequestOnce } from '../components/flow/flowModel';
 import './PageStyles.css';
 
@@ -26,9 +28,7 @@ export default function BlockDetailPage() {
 
 function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined }) {
   const blockKey = hashOrHeight || '0';
-  const [page, setPageState] = useState(1);
   const limit = 20;
-  const setPage = (nextPage: number) => setPageState(Math.max(1, nextPage));
 
   const { data: block, isLoading: loading, error } = useQuery({
     queryKey: ['block', hashOrHeight],
@@ -36,13 +36,13 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
     enabled: !!hashOrHeight,
     retry: retryFailedRequestOnce,
   });
-  const { data: txsData, isLoading: txsLoading } = useQuery({
-    queryKey: ['block-txs', hashOrHeight, page, limit],
-    queryFn: () => fetchBlockTxs(blockKey, page, limit),
+  const txList = usePagedQuery({
+    queryKey: (page) => ['block-txs', hashOrHeight, page, limit],
+    queryFn: (page) => fetchBlockTxs(blockKey, page, limit),
+    pagesOf: (answer) => answer.pagination?.pages,
     enabled: !!hashOrHeight,
   });
-  const txs = txsData?.data || [];
-  const pagination = txsData?.pagination || { page: 1, pages: 1, total: block?.nTx || 0 };
+  const txs = txList.answer?.data || [];
 
   if (loading) {
     return (
@@ -159,80 +159,73 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
         <div className="card-header">
           <h2 className="card-title">Transactions ({block.nTx})</h2>
         </div>
-        {txsLoading ? (
+        {txList.staleSince != null && <RefreshFailedNote since={txList.staleSince} />}
+        {txList.isLoading ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
             Loading transactions...
           </div>
+        ) : txList.error ? (
+          // A request that failed says nothing about the block's transactions: it is not an empty list.
+          <StatePanel
+            tone="danger"
+            title="Transactions could not be loaded"
+            description={getErrorMessage(txList.error, 'The request for this page failed.')}
+            action={
+              <button type="button" className="btn btn-secondary" onClick={txList.retry}>
+                Try again
+              </button>
+            }
+          />
         ) : txs.length === 0 ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
             No transactions found in this block.
           </div>
         ) : (
-          <>
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>TX Hash</th>
-                    <th>Value Out</th>
-                    <th>Fee</th>
-                    <th>Size</th>
+          <div className="table-wrapper" aria-busy={txList.loadingPage != null}>
+            <table>
+              <thead>
+                <tr>
+                  <th>TX Hash</th>
+                  <th>Value Out</th>
+                  <th>Fee</th>
+                  <th>Size</th>
+                </tr>
+              </thead>
+              <tbody>
+                {txs.map((tx) => (
+                  <tr key={tx.txid}>
+                    <td>
+                      <Link to={txPath(tx.txid)} className="hash mono">
+                        {truncateHash(tx.txid, 16)}
+                      </Link>
+                      {tx.isDonation && (
+                        <span className="badge donate" style={{ marginLeft: '0.45rem' }}>
+                          ❤ Donate
+                        </span>
+                      )}
+                    </td>
+                    <td className="mono">
+                      {tx.isDonation && (tx.donationAmount || 0) > 0 ? (
+                        <>
+                          ❤ Donated {formatCoin(Number(tx.donationAmount || 0))} DFCN
+                          <div className="text-muted" style={{ fontSize: '0.74rem', marginTop: '0.15rem' }}>
+                            Total out: {formatCoin(Number(tx.totalValueOut || 0))} DFCN
+                          </div>
+                        </>
+                      ) : (
+                        `${formatCoin(Number(tx.totalValueOut || 0))} DFCN`
+                      )}
+                    </td>
+                    <td className="mono text-muted">{formatCoin(Number(tx.fee || 0))} DFCN</td>
+                    <td>{formatBytes(tx.size)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {txs.map((tx) => (
-                    <tr key={tx.txid}>
-                      <td>
-                        <Link to={txPath(tx.txid)} className="hash mono">
-                          {truncateHash(tx.txid, 16)}
-                        </Link>
-                        {tx.isDonation && (
-                          <span className="badge donate" style={{ marginLeft: '0.45rem' }}>
-                            ❤ Donate
-                          </span>
-                        )}
-                      </td>
-                      <td className="mono">
-                        {tx.isDonation && (tx.donationAmount || 0) > 0 ? (
-                          <>
-                            ❤ Donated {formatCoin(Number(tx.donationAmount || 0))} DFCN
-                            <div className="text-muted" style={{ fontSize: '0.74rem', marginTop: '0.15rem' }}>
-                              Total out: {formatCoin(Number(tx.totalValueOut || 0))} DFCN
-                            </div>
-                          </>
-                        ) : (
-                          `${formatCoin(Number(tx.totalValueOut || 0))} DFCN`
-                        )}
-                      </td>
-                      <td className="mono text-muted">{formatCoin(Number(tx.fee || 0))} DFCN</td>
-                      <td>{formatBytes(tx.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {pagination.pages > 1 && (
-              <div className="pagination">
-                <button onClick={() => setPage(1)} disabled={page <= 1}>
-                  &laquo;
-                </button>
-                <button onClick={() => setPage(page - 1)} disabled={page <= 1}>
-                  &lsaquo;
-                </button>
-                <span style={{ padding: '0.5rem 1rem', color: 'var(--text-secondary)' }}>
-                  Page {page} of {pagination.pages}
-                </span>
-                <button onClick={() => setPage(page + 1)} disabled={page >= pagination.pages}>
-                  &rsaquo;
-                </button>
-                <button onClick={() => setPage(pagination.pages)} disabled={page >= pagination.pages}>
-                  &raquo;
-                </button>
-              </div>
-            )}
-          </>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
+
+        <Pager page={txList.page} pages={txList.pages} onPage={txList.goTo} label="Transaction pages" loadingPage={txList.loadingPage} />
       </div>
     </div>
   );

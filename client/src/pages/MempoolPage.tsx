@@ -9,6 +9,9 @@ import { useAutoRefresh } from '../context/AutoRefreshContext';
 import { AUTO_REFRESH_MS } from '../queryClient';
 import { fetchMempool, fetchStats } from '../services/api';
 import { truncateHash, formatAge, formatBytes, formatCoin } from '../utils/formatters';
+import StatePanel from '../components/ui/StatePanel';
+import RefreshFailedNote from '../components/ui/RefreshFailedNote';
+import { getErrorMessage } from '../components/flow/flowModel';
 import './PageStyles.css';
 import './MempoolPage.css';
 import { txPath } from '../utils/routes';
@@ -27,16 +30,20 @@ export default function MempoolPage() {
     queryFn: fetchStats,
   });
   const mempool = mempoolQuery.data;
-  const loading = mempoolQuery.isLoading || mempoolQuery.isFetching;
-  const error =
-    mempoolQuery.error != null
-      ? ((mempoolQuery.error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ||
-          (mempoolQuery.error as Error)?.message ||
-          'Failed to load mempool')
-      : null;
+  // Loading is only the wait for a first answer: a refresh keeps the list on screen.
+  const loading = mempool === undefined && mempoolQuery.isPending;
+  // Failed with nothing to show: the numbers are unknown, not zero. A refresh that fails after an
+  // answer keeps that answer, with a note of its age.
+  const failed = mempool === undefined && mempoolQuery.error != null;
+  const staleSince = mempool !== undefined && mempoolQuery.isRefetchError ? mempoolQuery.dataUpdatedAt : null;
+  const retry = () => {
+    void mempoolQuery.refetch();
+  };
 
   const info = mempool?.info;
   const txs = mempool?.txs || [];
+  const countText = (value: number | undefined, format: (n: number) => string) =>
+    loading ? '…' : typeof value === 'number' ? format(value) : 'N/A';
 
   return (
     <div className="fade-in">
@@ -50,11 +57,11 @@ export default function MempoolPage() {
       <div className="mempool-stats">
         <div className="mempool-stat mempool-stat--queue">
           <div className="mempool-stat-label"><HiOutlineDocumentText /> Pending TXs</div>
-          <div className="mempool-stat-value">{loading ? '…' : info?.size ?? 0}</div>
+          <div className="mempool-stat-value">{countText(info?.size, String)}</div>
         </div>
         <div className="mempool-stat mempool-stat--size">
           <div className="mempool-stat-label"><HiOutlineQueueList /> Mempool Size</div>
-          <div className="mempool-stat-value">{loading ? '…' : formatBytes(info?.bytes ?? 0)}</div>
+          <div className="mempool-stat-value">{countText(info?.bytes, formatBytes)}</div>
         </div>
         <div className="mempool-stat mempool-stat--time">
           <div className="mempool-stat-label"><HiOutlineClock /> Est. Next Block</div>
@@ -68,8 +75,19 @@ export default function MempoolPage() {
         <div className="card-header">
           <h2 className="card-title"><HiOutlineDocumentText /> Pending Transactions</h2>
         </div>
-        {error ? (
-          <div className="mempool-error">{error}</div>
+        {staleSince != null && <RefreshFailedNote since={staleSince} />}
+        {failed ? (
+          // A request that failed says nothing about the mempool: it is not an empty one.
+          <StatePanel
+            tone="danger"
+            title="The mempool could not be loaded"
+            description={getErrorMessage(mempoolQuery.error, 'The request for the mempool failed.')}
+            action={
+              <button type="button" className="btn btn-secondary" onClick={retry}>
+                Try again
+              </button>
+            }
+          />
         ) : loading ? (
           <div className="mempool-loading">Loading mempool…</div>
         ) : txs.length === 0 ? (

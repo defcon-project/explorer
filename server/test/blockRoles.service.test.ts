@@ -27,6 +27,18 @@ describe('summarizeBlocksSince: stakers', () => {
     expect(txFind).toHaveBeenCalledWith({ txid: { $in: ['cb1', 'cs1', 'cb2', 'cs2', 'cb3', 'cs3', 'cb4'] } });
   });
 
+  it('counts a stake that gathers coins from several addresses once, under the owner of its first input', async () => {
+    jest.spyOn(Block, 'find').mockReturnValue(query([{ txids: ['cb1', 'cs1'] }, { txids: ['cb2', 'cs2'] }]) as never);
+    const gathered = {
+      ...coinstake('cs2', 'DStakerB'),
+      vin: [{ address: 'DStakerB' }, { address: 'DStakerA' }, { address: 'DOther' }],
+    };
+    jest.spyOn(Transaction, 'find').mockReturnValue(query([coinstake('cs1', 'DStakerA'), gathered]) as never);
+
+    // DStakerA staked block 1 itself and only gave a coin to block 2; DOther staked nothing.
+    expect((await summarizeBlocksSince(1_700_000_000)).stakers).toBe(2);
+  });
+
   it('is unknown, not zero, when no block in the window has a readable coinstake', async () => {
     jest.spyOn(Block, 'find').mockReturnValue(query([{ txids: ['cb1', 'tx1'] }]) as never);
     jest.spyOn(Transaction, 'find').mockReturnValue(query([
@@ -77,7 +89,7 @@ describe('summarizeBlocksSince: what ordinary transactions paid', () => {
     )).resolves.toBe(300n);
   });
 
-  it('leaves out a stake of coins from several addresses, whose staker is unknown', async () => {
+  it('leaves out a stake that gathers coins from several addresses', async () => {
     const shared = { ...stake('cs1', '500'), vin: [{ address: 'DA' }, { address: 'DB' }] };
     await expect(transferSat([{ txids: ['cb1', 'cs1'], totalValueOutSat: '1800' }], [reward('cb1', '1000'), shared])).resolves.toBe(300n);
   });

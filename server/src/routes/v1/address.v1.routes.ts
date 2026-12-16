@@ -528,8 +528,8 @@ type StakeCandidate = Omit<RoleTx, 'vin'> & {
 /**
  * The stakes an address made and their net reward. A stake is a transaction in which the address
  * is the staker by `stakerOf`, the same rule the block page uses; its reward is what came back to
- * the address minus what it put in. A stake whose amounts are not all stored as whole satoshis is
- * counted but adds nothing to the total, rather than a guessed amount.
+ * the address minus all the stake's inputs. A stake whose amounts are not all stored as whole
+ * satoshis is counted but adds nothing to the total, rather than a guessed amount.
  *
  * The candidates are the address's own spends that are not coinbases (indexed by `vin.address`),
  * read one batch at a time; their number grows with the address's activity.
@@ -551,7 +551,9 @@ async function loadStakeRewards(address: string) {
       lastBlocktime = tx.blocktime;
     }
 
-    // stakerOf has checked that every input is the address's own.
+    // Every input counts as put in, also a coin another address gave to the stake, so what comes
+    // back to the address minus what went in is at most what the stake minted: another address's
+    // coin never counts as a reward.
     let staked: bigint | null = 0n;
     for (const input of tx.vin ?? []) {
       const value = exactSat(input?.valueSat);

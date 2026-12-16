@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { stubApi } from './apiStub';
 
 // One label per transaction on both pages, and one compact line per transaction on an address page.
@@ -64,7 +64,7 @@ type FullTx = (typeof TXS)[string];
 
 /**
  * What /api/address/<address>/txs returns for a transaction: only the fields of its projection, and
- * at most one address per output. `withTypes: false` is a list from before output types were added.
+ * at most 20 addresses per output. `withTypes: false` is a list from before output types were added.
  */
 function listShape(tx: FullTx, { withTypes = true } = {}) {
   return {
@@ -75,7 +75,7 @@ function listShape(tx: FullTx, { withTypes = true } = {}) {
     vin: tx.vin.map((vin) => ({ ...('address' in vin ? { address: vin.address } : {}), valueSat: vin.valueSat, value: vin.value })),
     vout: tx.vout.map((vout) => ({
       valueSat: vout.valueSat, value: vout.value,
-      scriptPubKey: { ...(withTypes ? { type: vout.scriptPubKey.type } : {}), addresses: vout.scriptPubKey.addresses.slice(0, 1) },
+      scriptPubKey: { ...(withTypes ? { type: vout.scriptPubKey.type } : {}), addresses: vout.scriptPubKey.addresses.slice(0, 20) },
     })),
   };
 }
@@ -167,6 +167,107 @@ test('any value sent to an output without an address, down to one satoshi, makes
   await expect(rows.locator('.address-tx-row-kind')).toHaveText(['Self', 'Sent', 'Sent', 'Sent']);
   await expect(rows.locator('.address-tx-row-amount'))
     .toHaveText(['-0.0001 DFCN', '-0.00010001 DFCN', '-0.0001001 DFCN', '-0.00010011 DFCN']);
+});
+
+/** One row of an address page for each of `txs`, on the page of `address`. */
+const stubList = (address: string, txs: unknown[]) => ({
+  [`/api/address/${address}/txs`]: { success: true, data: txs, pagination: { page: 1, limit: 20, total: txs.length, pages: 1 } },
+});
+/** An amount as the API gives it: the exact satoshis, and the same as a floating-point number of coins. */
+const exact = (sats: string) => ({ valueSat: sats, value: Number(sats) / 1e8 });
+/** Every part of every row lies inside the row, and no two parts of a row cover each other. */
+async function expectRowPartsApart(page: Page) {
+  const problems = await page.locator('.address-tx-row-line').evaluateAll((lines) => lines.flatMap((line, row) => {
+    const outer = line.getBoundingClientRect();
+    const parts = Array.from(line.children, (part) => {
+      // The text's own box: a part of the grid can be narrower than what it shows.
+      const range = document.createRange();
+      range.selectNodeContents(part);
+      const text = range.getBoundingClientRect();
+      const clipped = getComputedStyle(part).overflow === 'hidden' ? part.getBoundingClientRect() : text;
+      return { name: part.className, left: clipped.left, right: clipped.right, top: text.top, bottom: text.bottom };
+    });
+    const outside = parts.filter((part) => part.left < outer.left - 1 || part.right > outer.right + 1).map((part) => `row ${row}: ${part.name} is outside`);
+    const covered = parts.flatMap((a, i) => parts.slice(i + 1)
+      .filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+      .map((b) => `row ${row}: ${a.name} and ${b.name} overlap`));
+    return [...outside, ...covered];
+  }));
+  expect(problems).toEqual([]);
+}
+const exactOutput = (n: number, sats: string, type: string, addresses: string[]) => ({ n, ...exact(sats), scriptPubKey: { type, addresses } });
+
+test('an address row gives a few satoshis and a very large amount exactly, with their direction @smoke', async ({ page }) => {
+  const receipt = (n: number, sats: string) => ({
+    ...base(String(n).repeat(64), 190 - n), isCoinbase: false, ...totals(100, 99.9999, 0.0001),
+    vin: [{ address: OTHER, ...exact('10000000000') }],
+    vout: [exactOutput(0, sats, 'pubkeyhash', [STAKER]), exactOutput(1, '5000000000', 'pubkeyhash', [OTHER])],
+  });
+  // 1.5 billion DFCN and 1 satoshi; a floating-point number has no room for the last digit.
+  await stubApi(page, stubList(STAKER, [receipt(1, '1'), receipt(2, '10'), receipt(3, '11'), receipt(4, '150000000000000001')]));
+
+  await page.goto(`/address/${STAKER}`);
+  const rows = page.locator('.address-tx-row');
+  await expect(rows.locator('.address-tx-row-kind')).toHaveText(['Received', 'Received', 'Received', 'Received']);
+  await expect(rows.locator('.address-tx-row-amount'))
+    .toHaveText(['+0.00000001 DFCN', '+0.0000001 DFCN', '+0.00000011 DFCN', '+1,500,000,000.00000001 DFCN']);
+  const received = /\bpositive\b/;
+  await expect(rows.locator('.address-tx-row-amount')).toHaveClass([received, received, received, received]);
+  await rows.last().locator('.address-tx-row-toggle').click();
+  const flow = rows.last().locator('.searchv2-flow-card');
+  await expect(flow.locator('.searchv2-flow-column').nth(1).locator('.searchv2-flow-node-amount').first()).toHaveText('1,500,000,000.00000001 DFCN');
+  await expect(flow.locator('.searchv2-flow-net')).toHaveText('Net on this address: +1,500,000,000.00000001 DFCN');
+  // The longest amount stays inside its row, on a phone too.
+  await expectRowPartsApart(page);
+});
+
+test('an output shared by two addresses shows its whole amount on the page of each, and says it is shared @smoke', async ({ page }) => {
+  const PAYER = `D${'P'.repeat(33)}`;
+  const shared = {
+    ...base('7'.repeat(64), 190), isCoinbase: false, ...totals(20, 19.9999, 0.0001),
+    vin: [{ address: PAYER, ...exact('2000000000') }],
+    vout: [exactOutput(0, '700000001', 'multisig', [OTHER, STAKER]), exactOutput(1, '1299989999', 'pubkeyhash', [PAYER])],
+  };
+  await stubApi(page, { ...stubList(STAKER, [shared]), ...stubList(OTHER, [shared]), ...stubList(PAYER, [shared]) });
+
+  for (const address of [OTHER, STAKER]) {
+    await page.goto(`/address/${address}`);
+    const row = page.locator('.address-tx-row');
+    await expect(row.locator('.address-tx-row-amount')).toHaveText('+7.00000001 DFCN');
+    await expect(row.locator('.address-tx-row-kind')).toHaveText('Received');
+    // The badge has a line of its own: beside the kind it would squeeze the txid out of a phone's row.
+    expect((await row.locator('.address-tx-row-txid').boundingBox())?.width).toBeGreaterThan(48);
+    await expectRowPartsApart(page);
+    await expect(row.getByText('Shared output', { exact: true })).toHaveAttribute('title', 'Paid to 2 addresses together. The page of each of them shows the whole amount.');
+    await row.locator('.address-tx-row-toggle').click();
+    // The flow names the address this page is about, not whichever comes first in the output.
+    const node = row.locator('.searchv2-flow-column').nth(1).locator('.searchv2-flow-node').first();
+    await expect(node.locator('.searchv2-flow-node-address')).toHaveText(`${address.slice(0, 14)}...${address.slice(-14)}`);
+    await expect(node.locator('.searchv2-flow-node-tag')).toHaveText('matched address · shared by 2 addresses');
+  }
+
+  // Whoever paid it has no part in the shared output.
+  await page.goto(`/address/${PAYER}`);
+  await expect(page.locator('.address-tx-row .badge')).toHaveText(['Sent']);
+  await expect(page.locator('.address-tx-row-amount')).toHaveText('-7.00010001 DFCN');
+  await expect(page.locator('.address-tx-row-amount')).toHaveClass(/\bnegative\b/);
+});
+
+test('an address row says N/A when an amount of the address is missing, never a made-up number @smoke', async ({ page }) => {
+  const unknown = {
+    ...base('8'.repeat(64), 190), isCoinbase: false, ...totals(20, 19.9999, 0.0001),
+    vin: [{ address: STAKER }],
+    vout: [exactOutput(0, '1999990000', 'pubkeyhash', [STAKER])],
+  };
+  await stubApi(page, stubList(STAKER, [unknown]));
+  await page.goto(`/address/${STAKER}`);
+  const row = page.locator('.address-tx-row');
+  await expect(row.locator('.address-tx-row-kind')).toHaveText('Transfer');
+  await expect(row.locator('.address-tx-row-amount')).toHaveText('N/A');
+  await expect(row.locator('.address-tx-row-amount')).toHaveClass(/\bflat\b/);
+  await row.locator('.address-tx-row-toggle').click();
+  await expect(row.locator('.searchv2-flow-node-amount').first()).toHaveText('N/A');
+  await expect(row.locator('.searchv2-flow-net')).toHaveText('Net on this address: N/A');
 });
 
 test('an address row opens its flow from the keyboard and shows the real input total @smoke', async ({ page }) => {

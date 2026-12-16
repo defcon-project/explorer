@@ -14,6 +14,10 @@ import {
 
 const router = Router();
 
+// An output can belong to several addresses, and the address index credits each of them in full. The
+// page of any of them has to find its own address in the list; consensus allows 20 keys per output.
+const MAX_OUTPUT_ADDRESSES = 20;
+
 // The address page shows each transaction's input total, fee, reward label and output types from
 // this list, so the projection must keep the same stored fields that /api/tx/:txid returns.
 const ADDRESS_TX_LIST_PROJECTION = {
@@ -28,7 +32,7 @@ const ADDRESS_TX_LIST_PROJECTION = {
   'vin.valueSat': 1,
   'vout.valueSat': 1,
   'vout.scriptPubKey.type': 1,
-  'vout.scriptPubKey.addresses': { $slice: 1 },
+  'vout.scriptPubKey.addresses': { $slice: MAX_OUTPUT_ADDRESSES },
 };
 let involvedAddressFieldDetected: boolean | null = null;
 let involvedAddressFieldCheckedAt = 0;
@@ -171,7 +175,7 @@ router.get('/:address/txs', withCachePolicy('short'), async (req: Request, res: 
 
     const bestHeight = tip.height;
     const data = txs.map((tx) =>
-      withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), bestHeight)
+      withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: MAX_OUTPUT_ADDRESSES }), bestHeight)
     );
 
     res.json({

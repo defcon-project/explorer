@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom';
 import { HiOutlineArrowRight } from 'react-icons/hi2';
 import type { TxView } from '../../types/api';
-import { formatCoin, formatNumber, truncateHash } from '../../utils/formatters';
+import { formatNumber, truncateHash } from '../../utils/formatters';
 import { addressPath, txPath } from '../../utils/routes';
+import { formatSatsAmount, formatSatsChange, toSats } from '../../utils/sats';
 import {
-  NET_TOLERANCE,
   buildInputEntries,
   buildOutputEntries,
   classifyTransaction,
+  netDirection,
   type FlowEntry,
 } from './flowModel';
 import './flow.css';
@@ -17,10 +18,11 @@ const PREVIEW_LIMIT = 4;
 
 function FlowNode({ entry }: { entry: FlowEntry }) {
   const href = typeof entry.href === 'string' ? entry.href : entry.address ? addressPath(entry.address) : null;
+  const tags = [entry.isFocus && 'matched address', entry.sharedBy > 0 && `shared by ${entry.sharedBy} addresses`].filter(Boolean);
 
   return (
     <div className={`searchv2-flow-node ${entry.isFocus ? 'focus' : ''}`}>
-      <span className="searchv2-flow-node-amount">{formatCoin(entry.amount)} DFCN</span>
+      <span className="searchv2-flow-node-amount">{formatSatsAmount(entry.amountSat)}</span>
       {href ? (
         <Link
           to={href}
@@ -32,7 +34,7 @@ function FlowNode({ entry }: { entry: FlowEntry }) {
       ) : (
         <span className="searchv2-flow-node-address">{entry.label}</span>
       )}
-      {entry.isFocus && <span className="searchv2-flow-node-tag">matched address</span>}
+      {tags.length > 0 && <span className="searchv2-flow-node-tag">{tags.join(' · ')}</span>}
     </div>
   );
 }
@@ -50,17 +52,7 @@ interface FlowCardProps {
 export default function FlowCard({ tx, focusAddress }: FlowCardProps) {
   const inputs = buildInputEntries(tx, focusAddress);
   const outputs = buildOutputEntries(tx, focusAddress);
-  const direction = classifyTransaction(tx, focusAddress);
-  const txTotalIn =
-    typeof tx.totalValueIn === 'number'
-      ? tx.totalValueIn
-      : inputs.reduce((sum, input) => sum + input.amount, 0);
-  const txTotalOut =
-    typeof tx.totalValueOut === 'number'
-      ? tx.totalValueOut
-      : outputs.reduce((sum, output) => sum + output.amount, 0);
-  const txFee = typeof tx.fee === 'number' ? tx.fee : Math.max(txTotalIn - txTotalOut, 0);
-  const netSign = direction.net > NET_TOLERANCE ? '+' : direction.net < -NET_TOLERANCE ? '-' : '';
+  const { netSat } = classifyTransaction(tx, focusAddress);
 
   const resolveFlowAddressHref = (address: string | null, isFocus: boolean): string | null => {
     if (!address) return null;
@@ -126,24 +118,20 @@ export default function FlowCard({ tx, focusAddress }: FlowCardProps) {
 
       <div className="searchv2-flow-footer">
         <span className="searchv2-flow-metric">
-          Value transacted: <strong>{formatCoin(txTotalOut)} DFCN</strong>
+          Value transacted: <strong>{formatSatsAmount(toSats(tx.totalValueOutSat, tx.totalValueOut))}</strong>
         </span>
         <span className="searchv2-flow-metric">
-          Total in: <strong>{formatCoin(txTotalIn)} DFCN</strong>
+          Total in: <strong>{formatSatsAmount(toSats(tx.totalValueInSat, tx.totalValueIn))}</strong>
         </span>
         <span className="searchv2-flow-metric">
-          Fee: <strong>{formatCoin(txFee)} DFCN</strong>
+          Fee: <strong>{formatSatsAmount(toSats(tx.feeSat, tx.fee))}</strong>
         </span>
         <span className="searchv2-flow-metric">
           Confirmations: <strong>{formatNumber(tx.confirmations)}</strong>
         </span>
         {focusAddress && (
-          <span
-            className={`searchv2-flow-metric searchv2-flow-net ${
-              direction.net > NET_TOLERANCE ? 'positive' : direction.net < -NET_TOLERANCE ? 'negative' : 'flat'
-            }`}
-          >
-            Net on this address: <strong>{netSign}{formatCoin(Math.abs(direction.net))} DFCN</strong>
+          <span className={`searchv2-flow-metric searchv2-flow-net ${netDirection(netSat)}`}>
+            Net on this address: <strong>{formatSatsChange(netSat)}</strong>
           </span>
         )}
       </div>

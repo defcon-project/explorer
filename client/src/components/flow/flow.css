@@ -263,6 +263,12 @@
   color: var(--text-primary);
 }
 
+/* On a line of its own: beside the kind it would push the txid and the time off a phone. */
+.address-tx-row-shared {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 .address-tx-row-toggle {
   grid-area: toggle;
   justify-self: end;
@@ -356,6 +362,11 @@
     grid-template-areas:
       'kind txid amount'
       'block time toggle';
+  }
+
+  /* An amount too long for the row breaks before its unit. */
+  .address-tx-row-amount {
+    white-space: normal;
   }
 
   .searchv2-address-stats {

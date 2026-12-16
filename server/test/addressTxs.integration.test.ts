@@ -109,4 +109,27 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     expect(reward).toMatchObject({ isCoinbase: true, totalValueIn: 0, totalValueOut: 10000 });
     expect(transfer).toMatchObject({ isCoinbase: false, totalValueIn: 500, feeSat: '10000', fee: 0.0001 });
   });
+
+  it('lists every address of a shared output, at most 20, and nothing more for an output of one address', async () => {
+    const keys = Array.from({ length: 21 }, (_, n) => `D${String(n).padStart(33, '1')}`);
+    const shared = (txid: string, addresses: string[]) => ({
+      txid: txid.repeat(64), blockhash: '9'.repeat(64), blockheight: 305, blocktime: 1_800_000_000, isCoinbase: false,
+      vin: [{ txid: 'f'.repeat(64), vout: 0, address: OTHER, valueSat: dec('500') }],
+      vout: [{ valueSat: dec('500'), scriptPubKey: { type: 'multisig', addresses } }],
+      involvedAddresses: [OTHER, ...addresses],
+    });
+    await Transaction.insertMany([shared('1', [MINER, STAKER]), shared('2', keys)]);
+
+    const addressesOf = async (address: string, txid: string) => {
+      const list = await request(app).get(`/api/address/${address}/txs`).query({ limit: 10 });
+      expect(list.status).toBe(200);
+      const tx = list.body.data.find((listed: { txid: string }) => listed.txid === txid.repeat(64));
+      return tx.vout.map((output: { scriptPubKey: { addresses: string[] } }) => output.scriptPubKey.addresses);
+    };
+    expect(await addressesOf(STAKER, '1')).toEqual([[MINER, STAKER]]);
+    expect(await addressesOf(MINER, '1')).toEqual([[MINER, STAKER]]);
+    // Consensus allows 20 keys in one output; more can only be damaged data.
+    expect(await addressesOf(keys[19], '2')).toEqual([keys.slice(0, 20)]);
+    expect(await addressesOf(STAKER, 'c')).toEqual([[OTHER], [STAKER]]);
+  });
 });

@@ -1,8 +1,7 @@
 import type { TxView } from '../../types/api';
+import { toSats } from '../../utils/sats';
 import { classifyTransaction } from './flowModel';
 
-const SATS_PER_COIN = BigInt(100_000_000);
-const DIGITS_ONLY = /^\d+$/;
 const HEX64 = /^[0-9a-fA-F]{64}$/;
 
 /** One row of the transaction page's table of inputs and outputs. */
@@ -29,30 +28,6 @@ export type TxIoTable =
   | { state: 'protocol' }
   /** The API answer has no input or output list. */
   | { state: 'missing' };
-
-/**
- * An amount in satoshis from the API's exact satoshi string, or from the coin amount when the
- * string is missing. A large output (the premine holds billions of coins) has more digits than a
- * floating-point number keeps, so the string comes first.
- */
-export function toSats(valueSat: unknown, value: unknown): bigint | null {
-  if (typeof valueSat === 'string' && DIGITS_ONLY.test(valueSat.trim())) return BigInt(valueSat.trim());
-  if (typeof valueSat === 'number' && Number.isSafeInteger(valueSat) && valueSat >= 0) return BigInt(valueSat);
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return BigInt(Math.round(value * 1e8));
-  return null;
-}
-
-/** "653,904.07": whole coins grouped by thousands, then as many of the 8 decimals as are not zero. */
-export function formatSats(sats: bigint): string {
-  const whole = (sats / SATS_PER_COIN).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const fraction = (sats % SATS_PER_COIN).toString().padStart(8, '0').replace(/0+$/, '');
-  return fraction ? `${whole}.${fraction}` : whole;
-}
-
-/** "0 DFCN" for a real zero, "N/A" when there is no amount. */
-export function formatSatsAmount(sats: bigint | null): string {
-  return sats == null ? 'N/A' : `${formatSats(sats)} DFCN`;
-}
 
 function outputPurpose(scriptType: string | null, isStakeMarker: boolean): string {
   if (isStakeMarker) return 'Stake marker';

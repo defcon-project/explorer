@@ -18,6 +18,8 @@ const STAKER = 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj';
 const PAYEE = 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ';
 const SENDER = 'D8e1nUDayNHvXSYZPv1QECNcSgCxgsXw9d';
 const RECEIVER = 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf';
+// Another address of the staker's wallet, whose coin the wallet gathers into a stake.
+const STAKER_OTHER_KEY = 'DSB3okoqqYbk4MPTX6arUKLTqUAsrpKDSD';
 const TIP = 1_000;
 const BLOCK_COUNT = 14;
 const dec = (sat: bigint) => mongoose.Types.Decimal128.fromString(sat.toString());
@@ -32,7 +34,8 @@ const pay = (coins: bigint, address: string) => ({
 const id = (label: string, height: number) => `${label}${height}`.padStart(64, '0');
 
 // Every block: a coinbase paying the masternode and a coinstake of STAKER. Every second block also
-// carries a transfer from SENDER to RECEIVER.
+// carries a transfer from SENDER to RECEIVER; in the other blocks the stake also gathers a coin from
+// another address of the staker's wallet, as Core's wallet does since v23.1.0. It is still a stake.
 function chain() {
   const blocks: Array<Record<string, unknown>> = [];
   const txs: Array<Record<string, unknown>> = [];
@@ -43,7 +46,12 @@ function chain() {
     const coinbase = { ...common, txid: id('cb', height), isCoinbase: true, vin: [{ coinbase: '03aa0d02' }], vout: [marker(), pay(10_000n, PAYEE)] };
     const stake = {
       ...common, txid: id('cs', height), isCoinbase: false,
-      vin: [{ txid: id('p', height), vout: 1, address: STAKER, valueSat: dec(25_000n * COIN) }],
+      vin: n % 2 === 0
+        ? [{ txid: id('p', height), vout: 1, address: STAKER, valueSat: dec(25_000n * COIN) }]
+        : [
+            { txid: id('p', height), vout: 1, address: STAKER, valueSat: dec(24_000n * COIN) },
+            { txid: id('g', height), vout: 0, address: STAKER_OTHER_KEY, valueSat: dec(1_000n * COIN) },
+          ],
       vout: [marker(), pay(25_500n, STAKER)],
     };
     const blockTxs = [coinbase, stake];

@@ -1,5 +1,4 @@
 import { useParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import {
   HiOutlineCube,
   HiOutlineChevronLeft,
@@ -8,6 +7,7 @@ import {
   HiOutlineArrowTrendingUp,
 } from 'react-icons/hi2';
 import { fetchBlock, fetchBlockTxs } from '../services/api';
+import { useChainRecord } from '../hooks/useChainRecord';
 import { usePagedQuery } from '../hooks/usePagedQuery';
 import BlockRoleRows from '../components/BlockRoleRows';
 import { formatNumber, truncateHash, formatAge, formatDate, formatBytes, formatCoin } from '../utils/formatters';
@@ -16,7 +16,7 @@ import CopyButton from '../components/ui/CopyButton';
 import StatePanel from '../components/ui/StatePanel';
 import Pager from '../components/ui/Pager';
 import RefreshFailedNote from '../components/ui/RefreshFailedNote';
-import { getErrorMessage, isNotFoundError, retryFailedRequestOnce } from '../components/flow/flowModel';
+import { getErrorMessage, isNotFoundError } from '../components/flow/flowModel';
 import './PageStyles.css';
 
 export default function BlockDetailPage() {
@@ -30,11 +30,10 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
   const blockKey = hashOrHeight || '0';
   const limit = 20;
 
-  const { data: block, isLoading: loading, error } = useQuery({
+  const { data: block, isLoading: loading, error } = useChainRecord({
     queryKey: ['block', hashOrHeight],
     queryFn: () => fetchBlock(blockKey),
     enabled: !!hashOrHeight,
-    retry: retryFailedRequestOnce,
   });
   const txList = usePagedQuery({
     queryKey: (page) => ['block-txs', hashOrHeight, page, limit],
@@ -101,8 +100,17 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
       <div className="card">
         <div className="card-header">
           <h2 className="card-title"><HiOutlineCube /> Block Details</h2>
-          <span className="badge success">{block.confirmations} Confirmations</span>
+          {block.replaced ? (
+            <span className="badge warning">Not in the current chain</span>
+          ) : (
+            <span className="badge success">{block.confirmations} Confirmations</span>
+          )}
         </div>
+        {block.replaced && (
+          <p className="replaced-note" role="status">
+            This block was replaced by another one. Its transactions may be included again in a later block.
+          </p>
+        )}
         <div className="detail-grid">
           <div className="detail-row">
             <div className="detail-label">Hash</div>
@@ -159,8 +167,13 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
         <div className="card-header">
           <h2 className="card-title">Transactions ({block.nTx})</h2>
         </div>
-        {txList.staleSince != null && <RefreshFailedNote since={txList.staleSince} />}
-        {txList.isLoading ? (
+        {!block.replaced && txList.staleSince != null && <RefreshFailedNote since={txList.staleSince} />}
+        {block.replaced ? (
+          // The server lists nothing for a block it no longer has; that is not an empty block.
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+            The transactions of a replaced block are not listed.
+          </div>
+        ) : txList.isLoading ? (
           <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
             Loading transactions...
           </div>
@@ -225,7 +238,9 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
           </div>
         )}
 
-        <Pager page={txList.page} pages={txList.pages} onPage={txList.goTo} label="Transaction pages" loadingPage={txList.loadingPage} />
+        {!block.replaced && (
+          <Pager page={txList.page} pages={txList.pages} onPage={txList.goTo} label="Transaction pages" loadingPage={txList.loadingPage} />
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { createChainCache } from '../utils/chainCache';
 import { normalizeTransactionAmounts } from '../utils/amounts';
 import {
   firstValidationIssueMessage,
@@ -17,36 +18,25 @@ import {
 const router = Router();
 const LATEST_TXS_TTL_MS = Math.max(1000, Math.min(10_000, config.cache.ttlSeconds * 1000));
 const LATEST_TXS_STALE_MAX_MS = Math.max(LATEST_TXS_TTL_MS * 4, 60_000);
-const latestTxsCache = new Map<number, { atMs: number; data: Array<Record<string, unknown>> }>();
-const latestTxsInFlight = new Map<number, Promise<Array<Record<string, unknown>>>>();
+const latestTxsCache = createChainCache<number, Array<Record<string, unknown>>>({
+  ttlMs: LATEST_TXS_TTL_MS,
+  staleMs: LATEST_TXS_STALE_MAX_MS,
+  maxEntries: 100,
+});
 const TX_DETAIL_TTL_MS = Math.max(1000, Math.min(20_000, config.cache.ttlSeconds * 2_000));
 const TX_DETAIL_STALE_MAX_MS = Math.max(TX_DETAIL_TTL_MS * 4, 120_000);
-const TX_DETAIL_CACHE_LIMIT = 512;
 type TxDetail = Record<string, unknown> & { blockheight: number };
 // The cache holds the transaction, not the answer: the confirmations are counted from the chain tip
 // each time it is served, so a cached transaction does not keep the count it was first read with.
-type TxDetailEntry = { atMs: number; tx: TxDetail; bestHeight: number };
-const txDetailCache = new Map<string, TxDetailEntry>();
-const txDetailInFlight = new Map<string, Promise<TxDetailEntry | null>>();
-const TOTAL_TX_COUNT_TTL_MS = 15_000;
-let totalTxCountCache: { atMs: number; total: number } | null = null;
-let totalTxCountInFlight: Promise<number> | null = null;
-
-function isFresh(cachedAtMs: number, ttlMs: number): boolean {
-  return Date.now() - cachedAtMs < ttlMs;
-}
-
-function setTxDetailCache(key: string, tx: TxDetail, bestHeight: number): TxDetailEntry {
-  if (txDetailCache.has(key)) {
-    txDetailCache.delete(key);
-  } else if (txDetailCache.size >= TX_DETAIL_CACHE_LIMIT) {
-    const oldest = txDetailCache.keys().next().value;
-    if (oldest) txDetailCache.delete(oldest);
-  }
-  const entry = { atMs: Date.now(), tx, bestHeight };
-  txDetailCache.set(key, entry);
-  return entry;
-}
+type TxDetailEntry = { tx: TxDetail; bestHeight: number };
+const txDetailCache = createChainCache<string, TxDetailEntry | null>({
+  ttlMs: TX_DETAIL_TTL_MS,
+  staleMs: TX_DETAIL_STALE_MAX_MS,
+  maxEntries: 512,
+  // A transaction that is not indexed yet may arrive with the next block.
+  keep: (entry) => entry !== null,
+});
+const totalTxCountCache = createChainCache<'total', number>({ ttlMs: 15_000, maxEntries: 1 });
 
 /**
  * The answer for a cached transaction: a copy, with the confirmations counted from the current
@@ -58,22 +48,8 @@ async function txDetailPayload(entry: TxDetailEntry): Promise<{ success: true; d
   return { success: true, data: withTxConfirmations({ ...entry.tx }, bestHeight) };
 }
 
-async function getTotalTxCount(): Promise<number> {
-  if (totalTxCountCache && isFresh(totalTxCountCache.atMs, TOTAL_TX_COUNT_TTL_MS)) {
-    return totalTxCountCache.total;
-  }
-  if (totalTxCountInFlight) {
-    return totalTxCountInFlight;
-  }
-  totalTxCountInFlight = Transaction.countDocuments()
-    .then((total) => {
-      totalTxCountCache = { atMs: Date.now(), total };
-      return total;
-    })
-    .finally(() => {
-      totalTxCountInFlight = null;
-    });
-  return totalTxCountInFlight;
+function getTotalTxCount(): Promise<number> {
+  return totalTxCountCache.get('total', async () => Transaction.countDocuments());
 }
 
 const TX_LIST_PROJECTION = {
@@ -217,26 +193,7 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
       return sendValidationError(res, firstValidationIssueMessage(countParsed.error));
     }
     const { count } = countParsed.data;
-    const cached = latestTxsCache.get(count);
-    if (cached && isFresh(cached.atMs, LATEST_TXS_TTL_MS)) {
-      return res.json({ success: true, data: cached.data });
-    }
-
-    const staleFallbackAllowed = !!cached && isFresh(cached.atMs, LATEST_TXS_STALE_MAX_MS);
-    const inFlight = latestTxsInFlight.get(count);
-    if (inFlight) {
-      try {
-        const dedupedData = await inFlight;
-        return res.json({ success: true, data: dedupedData });
-      } catch {
-        if (staleFallbackAllowed && cached) {
-          return res.json({ success: true, data: cached.data });
-        }
-        throw new Error('Latest transactions in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async () => {
+    const data = await latestTxsCache.get(count, async () => {
       const [txs, tip] = await Promise.all([
         Transaction.find()
           .sort({ blockheight: -1, _id: -1 })
@@ -245,28 +202,11 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
           .lean(),
         getChainTip(),
       ]);
-      const bestHeight = tip.height;
-      const data = txs.map((tx) =>
-        withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), bestHeight)
+      return txs.map((tx) =>
+        withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), tip.height)
       );
-      latestTxsCache.set(count, { atMs: Date.now(), data });
-      return data;
-    })();
-
-    latestTxsInFlight.set(count, fetchPromise);
-    try {
-      const data = await fetchPromise;
-      return res.json({ success: true, data });
-    } catch (error) {
-      if (staleFallbackAllowed && cached) {
-        return res.json({ success: true, data: cached.data });
-      }
-      throw error;
-    } finally {
-      if (latestTxsInFlight.get(count) === fetchPromise) {
-        latestTxsInFlight.delete(count);
-      }
-    }
+    });
+    return res.json({ success: true, data });
   } catch (error) {
     sendInternalError(res, 'Failed to fetch transactions', error);
   }
@@ -280,62 +220,19 @@ router.get('/:txid', withCachePolicy('short'), async (req: Request, res: Respons
     }
     // The schema lowers the id, so it is also the cache key.
     const { txid } = paramParsed.data;
-    const normalizedKey = txid;
-    const cachedEntry = txDetailCache.get(normalizedKey);
-    const cached =
-      cachedEntry && isFresh(cachedEntry.atMs, TX_DETAIL_TTL_MS) ? cachedEntry : null;
-    if (cached) {
-      return res.json(await txDetailPayload(cached));
-    }
-    const staleCached =
-      cachedEntry && isFresh(cachedEntry.atMs, TX_DETAIL_STALE_MAX_MS) ? cachedEntry : null;
-    const staleFallbackAllowed = !!staleCached;
-    const inFlight = txDetailInFlight.get(normalizedKey);
-    if (inFlight) {
-      try {
-        const dedupedEntry = await inFlight;
-        if (!dedupedEntry) {
-          return res
-            .status(404)
-            .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found' } });
-        }
-        return res.json(await txDetailPayload(dedupedEntry));
-      } catch {
-        if (staleFallbackAllowed && staleCached) {
-          return res.json(await txDetailPayload(staleCached));
-        }
-        throw new Error('tx detail in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async () => {
+    const entry = await txDetailCache.get(txid, async () => {
       const [tx, tip] = await Promise.all([
         Transaction.findOne({ txid }).lean<Record<string, unknown> & { blockheight: number }>(),
         getChainTip(),
       ]);
-      if (!tx) return null;
-      return setTxDetailCache(normalizedKey, normalizeTransactionAmounts(tx), tip.height);
-    })();
-
-    txDetailInFlight.set(normalizedKey, fetchPromise);
-    try {
-      const entry = await fetchPromise;
-      if (!entry) {
-        return res
-          .status(404)
-          .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found' } });
-      }
-      return res.json(await txDetailPayload(entry));
-    } catch (error) {
-      if (staleFallbackAllowed && staleCached) {
-        return res.json(await txDetailPayload(staleCached));
-      }
-      throw error;
-    } finally {
-      if (txDetailInFlight.get(normalizedKey) === fetchPromise) {
-        txDetailInFlight.delete(normalizedKey);
-      }
+      return tx ? { tx: normalizeTransactionAmounts(tx), bestHeight: tip.height } : null;
+    });
+    if (!entry) {
+      return res
+        .status(404)
+        .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found' } });
     }
+    return res.json(await txDetailPayload(entry));
   } catch (error) {
     sendInternalError(res, 'Failed to fetch transaction', error);
   }

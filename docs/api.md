@@ -162,6 +162,20 @@ least). One request reads at most 30 pages and stops asking for more after 45 se
 that needs more is answered in part with `truncated: true`, and the next request carries on
 from there. A failing exchange is asked again after the same pause, not once per request.
 
+### Blocks that were replaced
+
+The daemon can replace the last blocks of the chain by others (a chain reorganization). The explorer then
+removes the old blocks and reads the new ones:
+
+- A block or transaction that is not in the chain any more answers `404` when asked for by its hash. Lists,
+  totals and confirmations are those of the new chain. The server does not repeat an answer from before, not
+  even when the database cannot be read.
+- A transaction that a later block takes in again answers `200` with that block.
+- Address balances and the rich list follow once the address index has been rebuilt, which can take a few
+  minutes.
+- A CDN or a browser may repeat an earlier answer for as long as the answer's `Cache-Control` headers allow:
+  for these endpoints at most 20 seconds, and up to 20 more while it asks for a new one.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`

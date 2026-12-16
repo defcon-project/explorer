@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Transaction } from '../models/Transaction';
+import { getChainEpoch } from '../services/chainEpoch.service';
 import { getChainTip } from '../services/chainTip.service';
 import { config } from '../config';
 import { logger } from '../utils/logger';
@@ -42,6 +43,8 @@ type OutgoingRecord = {
 
 type CachedResponse = {
   atMs: number;
+  /** The chain epoch the answer was read in: one from before a rollback is not served. */
+  epoch: number;
   payload: {
     success: true;
     data: {
@@ -104,8 +107,9 @@ router.get('/transparency', async (req: Request, res: Response) => {
 
     const { count } = countParsed.data;
     const now = Date.now();
+    const epoch = getChainEpoch();
     const cached = transparencyCache.get(count);
-    if (cached && now - cached.atMs < TRANSPARENCY_TTL_MS) {
+    if (cached && cached.epoch === epoch && now - cached.atMs < TRANSPARENCY_TTL_MS) {
       return res.json(cached.payload);
     }
 
@@ -209,7 +213,7 @@ router.get('/transparency', async (req: Request, res: Response) => {
       },
     };
 
-    transparencyCache.set(count, { atMs: now, payload });
+    transparencyCache.set(count, { atMs: now, epoch, payload });
     res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch migration transparency data', error);

@@ -198,6 +198,91 @@ test('an open block page keeps the block when the refresh after a block fails @s
   await expect(page.getByText('Block could not be loaded')).toHaveCount(0);
 });
 
+// The daemon can replace the last blocks of the chain. The server then answers "not found" for what
+// only the old blocks held, and an open page must stop calling it confirmed.
+
+const NOT_FOUND = { status: 404, json: { success: false, error: { code: 'NOT_FOUND', message: 'Not found' } } };
+const SERVER_ERROR = { status: 500, json: { success: false, error: { code: 'INTERNAL', message: 'Failed to fetch' } } };
+
+test('an open transaction page says when its block was replaced, until the transaction is in the chain again @smoke', async ({ page }) => {
+  await stubApi(page);
+  const chain = await followChain(page);
+  let answer: 'old block' | 'gone' | 'failing' | 'new block' = 'old block';
+  let asked = 0;
+  await page.route(`**/api/tx/${TXID}`, (route) => {
+    asked += 1;
+    if (answer === 'gone') return route.fulfill(NOT_FOUND);
+    if (answer === 'failing') return route.fulfill(SERVER_ERROR);
+    const height = answer === 'old block' ? TIP - 2 : chain.tip;
+    return route.fulfill({ json: { success: true, data: transaction(TXID, height, chain.tip) } });
+  });
+
+  await page.goto(`/tx/${TXID}`);
+  const confirmations = page.locator('.tx-confirmations');
+  const note = page.getByText('The block that held this transaction was replaced. It may be included again in a later block.');
+  const facts = page.locator('.tx-facts');
+  await expect(confirmations).toHaveText('3 confirmations');
+  await expect(note).toHaveCount(0);
+  await expect(facts.getByRole('link', { name: '#123,454' })).toBeVisible();
+
+  answer = 'gone';
+  await chain.newBlock();
+  await expect(confirmations).toHaveText('Not in the current chain');
+  await expect(note).toBeVisible();
+  // What the transaction was stays readable. Another block has its old height now, so no link to it.
+  await expect(page.getByRole('heading', { name: 'Inputs & outputs' })).toBeVisible();
+  await expect(facts.getByText('Replaced block')).toBeVisible();
+  await expect(facts.getByText('#123,454')).toBeVisible();
+  await expect(facts.getByRole('link')).toHaveCount(0);
+
+  // A refresh that fails says nothing about the transaction: it does not become confirmed again.
+  answer = 'failing';
+  asked = 0;
+  await chain.newBlock();
+  await expect.poll(() => asked, { timeout: 10_000 }).toBe(2);
+  await page.waitForTimeout(300);
+  await expect(confirmations).toHaveText('Not in the current chain');
+  await expect(note).toBeVisible();
+
+  answer = 'new block';
+  await chain.newBlock();
+  await expect(confirmations).toHaveText('1 confirmation');
+  await expect(note).toHaveCount(0);
+  await expect(facts.getByRole('link', { name: '#123,459' })).toBeVisible();
+});
+
+test('a block page opened by hash says when the block was replaced @smoke', async ({ page }) => {
+  await stubApi(page);
+  const chain = await followChain(page);
+  await page.route(`**/api/block/${HASH}`, (route) => {
+    if (chain.tip > TIP) return route.fulfill(NOT_FOUND);
+    return route.fulfill({ json: { success: true, data: {
+      hash: HASH, height: TIP, confirmations: 1, size: 538, version: 0x20000000, merkleroot: 'b'.repeat(64),
+      time: BLOCK_TIME, mediantime: BLOCK_TIME, nonce: 0, bits: '190a969d', difficulty: 400_000_000, chainwork: '0', nTx: 1,
+      rewardSat: 1_050_000_000_000, totalValueOutSat: 0, txids: [TXID], reward: 10_500, totalValueOut: 0,
+      previousblockhash: 'e'.repeat(64),
+    } } });
+  });
+  // The server lists nothing for a block it does not have.
+  await page.route(`**/api/block/${HASH}/txs?*`, (route) => {
+    const data = chain.tip > TIP ? [] : [transaction(TXID, TIP, chain.tip)];
+    return route.fulfill({ json: { success: true, data, pagination: { page: 1, limit: 20, total: data.length, pages: data.length } } });
+  });
+
+  await page.goto(`/block/${HASH}`);
+  await expect(page.getByText('1 Confirmations')).toBeVisible();
+  await expect(page.locator(`a[href="/tx/${TXID}"]`)).toBeVisible();
+
+  await chain.newBlock();
+  await expect(page.getByText('Not in the current chain')).toBeVisible();
+  await expect(page.getByText('This block was replaced by another one. Its transactions may be included again in a later block.')).toBeVisible();
+  await expect(page.getByText(/Confirmations/)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Block #123,456' })).toBeVisible();
+  // An empty answer about a block that is gone is not an empty block.
+  await expect(page.getByText('The transactions of a replaced block are not listed.')).toBeVisible();
+  await expect(page.getByText('No transactions found in this block.')).toHaveCount(0);
+});
+
 test('an open address page keeps its summary and list when the refresh after a block fails @smoke', async ({ page }) => {
   const chain = await followChain(page);
   const address = await openAddress(page, chain, { fail: true });

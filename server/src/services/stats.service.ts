@@ -4,6 +4,7 @@ import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { summarizeBlocksSince } from './blockRoles.service';
+import { getChainEpoch } from './chainEpoch.service';
 import { getChainTip } from './chainTip.service';
 import { fetchRawMasternodes } from './masternode.service';
 import { rpcService } from './rpc.service';
@@ -182,10 +183,11 @@ async function tryGetActiveMasternodes(): Promise<number | undefined> {
   return undefined;
 }
 
-// Moves on when a block is indexed at the chain tip (markStatsStale): figures computed for an
-// earlier generation are recomputed even within their TTL, and a computation that started before
-// the block is not joined. While the indexer catches up, the TTL alone decides.
-let generation = 0;
+// Moves on when a block is indexed at the chain tip (markStatsStale), and with the chain epoch when
+// blocks were replaced: figures computed for an earlier generation are recomputed even within their
+// TTL, and a computation that started before is not joined. While the indexer catches up, the TTL
+// alone decides.
+let tipBlocks = 0;
 let cached: { atMs: number; data: StatsData; generation: number } | null = null;
 let inFlight: Promise<StatsData> | null = null;
 let inFlightGeneration = 0;
@@ -201,16 +203,18 @@ export function stakeRewardSatOf(blockRewardSat: bigint, height: number, v231Hei
 }
 
 export function markStatsStale(): void {
-  generation += 1;
+  tipBlocks += 1;
 }
 
 /** The current generation, for caches built on top of these figures (the /api/stats route). */
 export function getStatsGeneration(): number {
-  return generation;
+  // Both counts only grow, so the sum changes with either and never returns to an earlier value.
+  return tipBlocks + getChainEpoch();
 }
 
 export async function getStatsData(forceRefresh = false): Promise<StatsData> {
   const now = Date.now();
+  const generation = getStatsGeneration();
   if (!forceRefresh && cached && cached.generation === generation && STATS_TTL_MS > 0 && now - cached.atMs < STATS_TTL_MS) {
     return cached.data;
   }

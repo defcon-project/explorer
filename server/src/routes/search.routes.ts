@@ -6,6 +6,7 @@ import { COIN } from '@defcon/shared';
 import { searchApiResponseSchema, type SearchApiResponse } from '@defcon/shared/dist/contracts';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { createChainCache } from '../utils/chainCache';
 import {
   firstValidationIssueMessage,
   searchQuerySchema,
@@ -22,16 +23,15 @@ const NUMERIC_RE = /^\d+$/;
 
 const SEARCH_CACHE_TTL_MS = Math.max(1000, Math.min(15_000, config.cache.ttlSeconds * 1000));
 const SEARCH_STALE_MAX_MS = Math.max(SEARCH_CACHE_TTL_MS * 4, 60_000);
-const SEARCH_CACHE_LIMIT = 256;
 
 type SearchPayload = SearchApiResponse | null;
 
-const searchCache = new Map<string, { atMs: number; payload: SearchPayload }>();
-const searchInFlight = new Map<string, Promise<SearchPayload>>();
-
-function isFresh(cachedAtMs: number, ttlMs: number): boolean {
-  return Date.now() - cachedAtMs < ttlMs;
-}
+// A search that found nothing is kept too.
+const searchCache = createChainCache<string, SearchPayload>({
+  ttlMs: SEARCH_CACHE_TTL_MS,
+  staleMs: SEARCH_STALE_MAX_MS,
+  maxEntries: 256,
+});
 
 function isValidAddressFormat(q: string): boolean {
   return (
@@ -40,39 +40,6 @@ function isValidAddressFormat(q: string): boolean {
     q.startsWith(COIN.ADDRESS_PREFIX) &&
     BASE58_RE.test(q)
   );
-}
-
-function getSearchCache(key: string): SearchPayload | undefined {
-  const entry = searchCache.get(key);
-  if (!entry) return undefined;
-  if (!isFresh(entry.atMs, SEARCH_CACHE_TTL_MS)) {
-    // Retain until the longer stale deadline so a failed refresh can fall back.
-    return undefined;
-  }
-  // LRU touch
-  searchCache.delete(key);
-  searchCache.set(key, entry);
-  return entry.payload;
-}
-
-function getSearchStaleCache(key: string): SearchPayload | undefined {
-  const entry = searchCache.get(key);
-  if (!entry) return undefined;
-  if (!isFresh(entry.atMs, SEARCH_STALE_MAX_MS)) {
-    searchCache.delete(key);
-    return undefined;
-  }
-  return entry.payload;
-}
-
-function setSearchCache(key: string, payload: SearchPayload): void {
-  if (searchCache.has(key)) searchCache.delete(key);
-  while (searchCache.size >= SEARCH_CACHE_LIMIT) {
-    const oldest = searchCache.keys().next().value;
-    if (!oldest) break;
-    searchCache.delete(oldest);
-  }
-  searchCache.set(key, { atMs: Date.now(), payload });
 }
 
 function createSearchPayload(data: unknown): SearchApiResponse {
@@ -126,48 +93,9 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
     // the cache key. Anything else keeps its case: an address is base58, where case is part of it.
     const typed = queryParsed.data.q;
     const q = HEX64_RE.test(typed) ? typed.toLowerCase() : typed;
-    const cacheKey = q;
-
-    const cached = getSearchCache(cacheKey);
-    if (cached !== undefined) {
-      if (cached) return res.json(cached);
-      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
-    }
-    const staleCached = getSearchStaleCache(cacheKey);
-
-    const inFlight = searchInFlight.get(cacheKey);
-    if (inFlight) {
-      try {
-        const payload = await inFlight;
-        if (payload) return res.json(payload);
-        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
-      } catch {
-        if (staleCached !== undefined) {
-          if (staleCached) return res.json(staleCached);
-          return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
-        }
-        throw new Error('search in-flight query failed');
-      }
-    }
-
-    const fetchPromise = performSearch(q);
-    searchInFlight.set(cacheKey, fetchPromise);
-    try {
-      const payload = await fetchPromise;
-      setSearchCache(cacheKey, payload);
-      if (payload) return res.json(payload);
-      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
-    } catch (error) {
-      if (staleCached !== undefined) {
-        if (staleCached) return res.json(staleCached);
-        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
-      }
-      throw error;
-    } finally {
-      if (searchInFlight.get(cacheKey) === fetchPromise) {
-        searchInFlight.delete(cacheKey);
-      }
-    }
+    const payload = await searchCache.get(q, () => performSearch(q));
+    if (payload) return res.json(payload);
+    return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
   } catch (error) {
     sendInternalError(res, 'Search failed', error);
   }

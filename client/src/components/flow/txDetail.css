@@ -49,6 +49,11 @@
   background: var(--warning);
 }
 
+/* The heading has no room of its own below the transaction ID. */
+.tx-heading + .replaced-note {
+  margin-top: var(--space-4);
+}
+
 .tx-id {
   display: flex;
   align-items: flex-start;

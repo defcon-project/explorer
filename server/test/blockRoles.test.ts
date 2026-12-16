@@ -44,9 +44,36 @@ describe('block roles', () => {
     expect(stakerOf(tx)).toBe(STAKER);
   });
 
-  it('does not name a staker when the inputs come from different addresses', () => {
-    const mixed = coinstake('cs', [STAKER, OTHER], [marker, pay('1151045000000', STAKER)]);
-    expect(blockRoles(['cb', 'cs'], [posCoinbase, mixed])).toEqual({ producer: null, masternodePayee: null });
+  it('names the owner of the first input, the stake kernel, when the stake also gathers coins from other addresses', () => {
+    // Block 188228 (live chain, 2026-12-16): the coinstake spends 591,500 DFCN of DBgU… first, then
+    // 19 coins of 11,000 DFCN, one of them DBgU…'s and 18 from 14 other addresses, and pays all of it
+    // with the reward back to DBgU….
+    const KERNEL = 'DBgUJXgQDhJ5TcgsteUf7PwDps2A1EgNvp';
+    const inputs = [
+      KERNEL, 'DSB3okoqqYbk4MPTX6arUKLTqUAsrpKDSD', 'DEVEMuVUau28HP7HBryyzX1xD2r9kUPurn', KERNEL,
+      'DTZyD9ii6zNN5X57vhsswtEkK7ntEouFKJ', 'D9J5G45TDtEie6SdXgi5okYNDh4yUediVG', 'D7rCWGaZG6XouhPBYo7Vw8ao9KR3Riv2gc',
+      'DQi2LVVBgb8ZhpsG5c324oyMfFZEsjyPVw', 'D9px9iy9N4vq6sJLwP93EGcU1hy15ypAUp', 'DK94RR9wpEWrbdTMGqkKWid9H6UZCtC1Ts',
+      'DSB3okoqqYbk4MPTX6arUKLTqUAsrpKDSD', 'DK94RR9wpEWrbdTMGqkKWid9H6UZCtC1Ts', 'D6uuwjLgcwC1L9GGCYDMyMZNV2XYJJe3a6',
+      'DAjWVj52owt89LNLz61GSccFUruwtfULaV', 'DUFt8QtvcYG1dw4Ux17bJoRtZioXnT22Yu', 'DP25AyDrrAr3pkZHmqVREF9VUvS3KqToCZ',
+      'DRDn4BMPHTsfrjDQUf2hwJAKCGRoVacfQU', 'DSB3okoqqYbk4MPTX6arUKLTqUAsrpKDSD', 'DQi2LVVBgb8ZhpsG5c324oyMfFZEsjyPVw',
+      'DEBjaFTL6hvmZbhTd7dw2Pe9QJBppcVXNn',
+    ];
+    const gathered = coinstake('cs', inputs, [marker, pay('80100000000000', KERNEL)]);
+    expect(blockRoles(['cb', 'cs'], [posCoinbase, gathered])).toEqual({
+      producer: { address: KERNEL, kind: 'staker' },
+      masternodePayee: PAYEE,
+    });
+  });
+
+  it('does not name a staker when the stake comes back to another input, not to the first one', () => {
+    const toSecond = coinstake('cs', [OTHER, STAKER], [marker, pay('1151045000000', STAKER)]);
+    expect(blockRoles(['cb', 'cs'], [posCoinbase, toSecond])).toEqual({ producer: null, masternodePayee: null });
+  });
+
+  it('does not name a staker when the address of the first input is not known', () => {
+    const unresolved: RoleTx = { txid: 'cs', isCoinbase: false, vin: [{}, { address: STAKER }], vout: [marker, pay('1151045000000', STAKER)] };
+    const missing: RoleTx = { ...unresolved, vin: [null, { address: STAKER }] };
+    expect([stakerOf(unresolved), stakerOf(missing)]).toEqual([null, null]);
   });
 
   it('does not name a staker when the stake does not come back to the spender', () => {
@@ -99,7 +126,7 @@ describe('block roles', () => {
   });
 
   it('does not call a proof-of-stake coinbase a miner when the coinstake is unrecognised', () => {
-    const odd = coinstake('cs', [STAKER, OTHER], [marker, pay('1151045000000', STAKER)]);
+    const odd = coinstake('cs', [OTHER, STAKER], [marker, pay('1151045000000', STAKER)]);
     expect(blockRoles(['cb', 'cs'], [posCoinbase, odd]).producer).toBeNull();
   });
 });

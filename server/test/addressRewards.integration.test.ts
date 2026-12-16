@@ -12,6 +12,7 @@ const baseUri = process.env.TEST_POSE_MONGO_URI;
 const STAKER = 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj';
 const OTHER_STAKER = 'D8e1nUDayNHvXSYZPv1QECNcSgCxgsXw9d';
 const PAYEE = 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ';
+const GATHERER = 'DBgUJXgQDhJ5TcgsteUf7PwDps2A1EgNvp';
 const DFCN = 100_000_000n;
 const dec = (sat: bigint) => mongoose.Types.Decimal128.fromString(sat.toString());
 const sat = (coins: number) => BigInt(coins) * DFCN;
@@ -62,6 +63,14 @@ const TXS = [
   tx({ blocktime: T0 + 1_500, vin: [spend(sat(9_000), OTHER_STAKER, 6)], vout: [marker(), pay(sat(9_500), OTHER_STAKER)] }),
   // A masternode payment to STAKER in a proof-of-stake coinbase.
   tx({ blocktime: T0 + 1_800, isCoinbase: true, vin: [{ coinbase: '03aa0d02' }], vout: [marker(), pay(sat(10_000), STAKER)] }),
+  // GATHERER's stake (the first input is its kernel), which also gathers a coin of OTHER_STAKER and
+  // one of PAYEE and pays everything back to GATHERER, as block 188228 did: 500 DFCN net, all of it
+  // GATHERER's; the two other addresses only gave a coin to it.
+  tx({
+    blocktime: T0 + 2_100,
+    vin: [spend(sat(5_000), GATHERER, 7), spend(sat(1_100), OTHER_STAKER, 8), spend(sat(1_100), PAYEE, 9)],
+    vout: [marker(), pay(sat(7_700), GATHERER)],
+  }),
 ];
 
 describe.skipIf(!baseUri)('address rewards with disposable MongoDB', () => {
@@ -105,6 +114,13 @@ describe.skipIf(!baseUri)('address rewards with disposable MongoDB', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ stakeTxCount: 1, stakeTotal: 500, lastStakeAt: T0 + 1_500, coinbaseTxCount: 0 });
+  });
+
+  it('gives a stake that gathers coins from several addresses to the owner of its first input, with the reward alone', async () => {
+    const res = await request(app).get(`/api/v1/address/${GATHERER}/rewards`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ stakeTxCount: 1, stakeTotal: 500, lastStakeAt: T0 + 2_100, coinbaseTxCount: 0 });
   });
 
   it('answers zero, not an error, for an address that never staked', async () => {

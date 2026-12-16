@@ -3,7 +3,7 @@
  *
  * DeFCoN blocks since the premine are proof of stake. Their coinbase has an empty first output and
  * then pays the masternode; the second transaction is the coinstake, in which the staker spends its
- * own coins and gets them back with the stake reward. The premine blocks were mined: their
+ * stake (first) and gets it back with the stake reward. The premine blocks were mined: their
  * coinbase pays the miner directly. `minedBy` keeps the first address the coinbase pays, which in a
  * proof-of-stake block is the masternode, not the block's producer.
  *
@@ -77,18 +77,25 @@ export function isCoinstake(tx: RoleTx): boolean | null {
   return tx.isCoinbase !== true && vin.length > 0 && vout.length >= 2 && isEmptyMarker(vout[0]);
 }
 
-/** The staker of a coinstake, or null when the transaction does not have that exact shape. */
+/**
+ * The staker of a coinstake, or null when the transaction does not have that exact shape.
+ *
+ * The staker owns the first input. DeFCoN Core takes that input as the stake kernel and checks its
+ * signature against the coin it spends (CheckProofOfStake in src/pos/kernel.cpp); the inputs after
+ * it play no part in winning the block. Since v23.1.0 Core's wallet gathers up to 19 more of its own
+ * coins into a winning coinstake, by default also from its other addresses (-stakecombine, see
+ * doc/stake-combine.md), and pays it all back to the kernel's key. Those addresses therefore do not
+ * make the staker unknown.
+ */
 export function stakerOf(tx: RoleTx | null | undefined): string | null {
   if (!tx || isCoinstake(tx) !== true) return null;
   const vin = Array.isArray(tx.vin) ? tx.vin : [];
   const vout = Array.isArray(tx.vout) ? tx.vout : [];
 
-  // Every input comes from one address: the staker's own coins.
   const staker = vin[0]?.address;
   if (typeof staker !== 'string' || staker === '') return null;
-  if (!vin.every((input) => input?.address === staker)) return null;
 
-  // And the stake comes back to that same address.
+  // The stake comes back to that address.
   const returned = vout.slice(1).some((output) => {
     const addresses = addressesOf(output);
     const value = exactSat(output?.valueSat);

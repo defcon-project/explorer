@@ -2,11 +2,12 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HiOutlineChevronDown } from 'react-icons/hi2';
 import type { TxView } from '../../types/api';
-import { formatCoin, formatNumber, truncateHash } from '../../utils/formatters';
+import { formatNumber, truncateHash } from '../../utils/formatters';
 import { blockPath, txPath } from '../../utils/routes';
+import { formatSatsChange } from '../../utils/sats';
 import TimeText from '../ui/TimeText';
 import FlowCard from './FlowCard';
-import { NET_TOLERANCE, classifyTransaction } from './flowModel';
+import { classifyTransaction, netDirection } from './flowModel';
 import './flow.css';
 
 /** One transaction on an address page: a single line with what it did to the address, opening its full flow below. */
@@ -14,8 +15,6 @@ export default function AddressTxRow({ tx, address }: { tx: TxView; address: str
   const [open, setOpen] = useState(false);
   const flowId = useId();
   const kind = classifyTransaction(tx, address);
-  const direction = kind.net > NET_TOLERANCE ? 'positive' : kind.net < -NET_TOLERANCE ? 'negative' : 'flat';
-  const sign = direction === 'positive' ? '+' : direction === 'negative' ? '-' : '';
   const shortTxid = truncateHash(tx.txid, 8);
 
   return (
@@ -34,10 +33,7 @@ export default function AddressTxRow({ tx, address }: { tx: TxView; address: str
         <span className="address-tx-row-time">
           <TimeText value={tx.blocktime * 1000} />
         </span>
-        <span className={`address-tx-row-amount ${direction}`}>
-          {sign}
-          {formatCoin(Math.abs(kind.net))} DFCN
-        </span>
+        <span className={`address-tx-row-amount ${netDirection(kind.netSat)}`}>{formatSatsChange(kind.netSat)}</span>
         <button
           type="button"
           className="address-tx-row-toggle"
@@ -48,6 +44,14 @@ export default function AddressTxRow({ tx, address }: { tx: TxView; address: str
         >
           <HiOutlineChevronDown aria-hidden="true" />
         </button>
+        {kind.sharedBy > 0 && (
+          <span
+            className="badge address-tx-row-shared"
+            title={`Paid to ${kind.sharedBy} addresses together. The page of each of them shows the whole amount.`}
+          >
+            Shared output
+          </span>
+        )}
       </div>
       <div id={flowId} className="address-tx-row-flow" hidden={!open}>
         {open && <FlowCard tx={tx} focusAddress={address} />}

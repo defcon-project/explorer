@@ -5,7 +5,8 @@ import type { TxView } from '../../types/api';
 import { formatBytes, formatNumber, truncateHash } from '../../utils/formatters';
 import { addressPath, blockPath, txPath } from '../../utils/routes';
 import TimeText from '../ui/TimeText';
-import { buildTxIoTable, formatSats, formatSatsAmount, toSats, type TxIoRow } from './txDetailModel';
+import { formatSats, formatSatsAmount, toSats } from '../../utils/sats';
+import { buildTxIoTable, type TxIoRow } from './txDetailModel';
 import './txDetail.css';
 
 /** Every address is shortened the same way, so one address reads the same in every row. */

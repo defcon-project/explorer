@@ -162,6 +162,17 @@ least). One request reads at most 30 pages and stops asking for more after 45 se
 that needs more is answered in part with `truncated: true`, and the next request carries on
 from there. A failing exchange is asked again after the same pause, not once per request.
 
+### Outputs of several addresses
+
+A multisig output can belong to several addresses. The chain held none when this was written (2026-12-15), but
+the rules are fixed:
+
+- `GET /api/address/{address}/txs` gives every address of an output, up to 20. The other transaction lists give
+  only the first one; `GET /api/tx/{txid}` gives them all.
+- The balance and the total received of each address count the whole amount, so the balances of such addresses
+  do not add up to the coins in circulation.
+- Spending the output lowers the balance of its first address only. The others keep the amount.
+
 ### Blocks that were replaced
 
 The daemon can replace the last blocks of the chain by others (a chain reorganization). The explorer then

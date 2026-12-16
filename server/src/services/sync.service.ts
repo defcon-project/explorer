@@ -1,6 +1,7 @@
 import { config } from '../config';
 import { logger } from '../utils/logger';
 import { rpcService } from './rpc.service';
+import { bumpChainEpoch } from './chainEpoch.service';
 import { invalidateChainTip } from './chainTip.service';
 import { invalidateDashboardCache, prewarmDashboardOverviewCache } from '../routes/dashboard.routes';
 import { invalidateRichlistCache } from '../routes/richlist.routes';
@@ -284,6 +285,8 @@ class SyncService {
     try {
       await this.writeAddressIndexInto(AddressRebuild);
       await AddressRebuild.collection.rename(Address.collection.collectionName, { dropTarget: true });
+      // What was read from the old index while this ran (an address's balance, for example) is out of date.
+      bumpChainEpoch();
     } catch (error) {
       await this.dropAddressRebuildCollection().catch((dropError) =>
         logger.error('Could not drop the unfinished address rebuild collection:', dropError)

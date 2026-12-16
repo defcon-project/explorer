@@ -1,6 +1,8 @@
 import { config } from '../config';
 import { logger } from '../utils/logger';
 import { rpcService } from './rpc.service';
+import { bumpChainEpoch } from './chainEpoch.service';
+import { invalidateChainTip } from './chainTip.service';
 import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { SyncState } from '../models/SyncState';
@@ -92,14 +94,21 @@ export class ReorgHandler {
       { upsert: true }
     );
 
-    const [txResult, blockResult] = await Promise.all([
-      Transaction.deleteMany({ blockheight: { $gt: height } }),
-      Block.deleteMany({ height: { $gt: height } }),
-    ]);
-
-    logger.info(
-      `Rolled back ${blockResult.deletedCount} blocks, ${txResult.deletedCount} transactions`
-    );
+    // The blocks go last: the next sync finds the replacement by the stored block's hash. If the
+    // transactions cannot be deleted, the block is still there and the rollback is done again;
+    // without it, the old transactions would stay for good among those of the new chain.
+    try {
+      const txResult = await Transaction.deleteMany({ blockheight: { $gt: height } });
+      const blockResult = await Block.deleteMany({ height: { $gt: height } });
+      logger.info(
+        `Rolled back ${blockResult.deletedCount} blocks, ${txResult.deletedCount} transactions`
+      );
+    } finally {
+      // From here on no cached answer from before the rollback is served. Also when a deletion
+      // failed: part of the old data may be gone.
+      bumpChainEpoch();
+      invalidateChainTip();
+    }
 
     const indexedTip = await Block.findOne({})
       .sort({ height: -1 })

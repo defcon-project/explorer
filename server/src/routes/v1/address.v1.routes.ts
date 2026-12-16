@@ -4,6 +4,7 @@ import { COIN } from '@defcon/shared';
 import { Address } from '../../models/Address';
 import { Transaction } from '../../models/Transaction';
 import { withCachePolicy } from '../../middleware/cachePolicy';
+import { createChainCache } from '../../utils/chainCache';
 import type { SatLike } from '../../utils/amounts';
 import { satToBigInt, satToCoin } from '../../utils/amounts';
 import { exactSat, stakerOf, type RoleTx } from '../../utils/blockRoles';
@@ -17,13 +18,14 @@ import {
 const router = Router();
 const GRAPH_CACHE_TTL_MS = 20_000;
 const GRAPH_STALE_MAX_MS = 90_000;
-const GRAPH_CACHE_LIMIT = 24;
 type GraphResponsePayload = { success: true; data: unknown };
-const graphCache = new Map<string, { atMs: number; payload: GraphResponsePayload }>();
-const graphInFlight = new Map<string, Promise<GraphResponsePayload>>();
+const graphCache = createChainCache<string, GraphResponsePayload>({
+  ttlMs: GRAPH_CACHE_TTL_MS,
+  staleMs: GRAPH_STALE_MAX_MS,
+  maxEntries: 24,
+});
 const REWARDS_CACHE_TTL_MS = 15_000;
 const REWARDS_STALE_MAX_MS = 90_000;
-const REWARDS_CACHE_LIMIT = 128;
 type RewardsResponsePayload = {
   success: true;
   data: {
@@ -36,8 +38,11 @@ type RewardsResponsePayload = {
     lastStakeAt: number | null;
   };
 };
-const rewardsCache = new Map<string, { atMs: number; payload: RewardsResponsePayload }>();
-const rewardsInFlight = new Map<string, Promise<RewardsResponsePayload>>();
+const rewardsCache = createChainCache<string, RewardsResponsePayload>({
+  ttlMs: REWARDS_CACHE_TTL_MS,
+  staleMs: REWARDS_STALE_MAX_MS,
+  maxEntries: 128,
+});
 
 // Cached detection of whether involvedAddresses is populated in this DB.
 // Mirrors the same pattern used in addresses.routes.ts.
@@ -61,71 +66,6 @@ function buildFrontierTxQuery(frontierAddresses: string[], useInvolved: boolean)
       { 'vout.scriptPubKey.addresses': { $in: frontierAddresses } },
     ],
   };
-}
-
-function getGraphCache(key: string): GraphResponsePayload | null {
-  const entry = graphCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.atMs >= GRAPH_CACHE_TTL_MS) {
-    // Retain until the longer stale deadline so a failed refresh can fall back.
-    return null;
-  }
-  // LRU touch
-  graphCache.delete(key);
-  graphCache.set(key, entry);
-  return entry.payload;
-}
-
-function getGraphStaleCache(key: string): GraphResponsePayload | null {
-  const entry = graphCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.atMs >= GRAPH_STALE_MAX_MS) {
-    graphCache.delete(key);
-    return null;
-  }
-  return entry.payload;
-}
-
-function setGraphCache(key: string, payload: GraphResponsePayload): void {
-  if (graphCache.has(key)) graphCache.delete(key);
-  while (graphCache.size >= GRAPH_CACHE_LIMIT) {
-    const oldestKey = graphCache.keys().next().value;
-    if (!oldestKey) break;
-    graphCache.delete(oldestKey);
-  }
-  graphCache.set(key, { atMs: Date.now(), payload });
-}
-
-function getRewardsCache(key: string): RewardsResponsePayload | null {
-  const entry = rewardsCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.atMs >= REWARDS_CACHE_TTL_MS) {
-    // Retain until the longer stale deadline so a failed refresh can fall back.
-    return null;
-  }
-  rewardsCache.delete(key);
-  rewardsCache.set(key, entry);
-  return entry.payload;
-}
-
-function getRewardsStaleCache(key: string): RewardsResponsePayload | null {
-  const entry = rewardsCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.atMs >= REWARDS_STALE_MAX_MS) {
-    rewardsCache.delete(key);
-    return null;
-  }
-  return entry.payload;
-}
-
-function setRewardsCache(key: string, payload: RewardsResponsePayload): void {
-  if (rewardsCache.has(key)) rewardsCache.delete(key);
-  while (rewardsCache.size >= REWARDS_CACHE_LIMIT) {
-    const oldestKey = rewardsCache.keys().next().value;
-    if (!oldestKey) break;
-    rewardsCache.delete(oldestKey);
-  }
-  rewardsCache.set(key, { atMs: Date.now(), payload });
 }
 
 type AggResult = {
@@ -579,27 +519,7 @@ router.get('/:address/rewards', withCachePolicy('short'), async (req: Request, r
       return sendValidationError(res, firstValidationIssueMessage(paramParsed.error));
     }
     const { address } = paramParsed.data;
-    const cacheKey = address;
-
-    const cached = getRewardsCache(cacheKey);
-    if (cached) {
-      return res.json(cached);
-    }
-    const staleCached = getRewardsStaleCache(cacheKey);
-    const inFlight = rewardsInFlight.get(cacheKey);
-    if (inFlight) {
-      try {
-        const dedupedPayload = await inFlight;
-        return res.json(dedupedPayload);
-      } catch {
-        if (staleCached) {
-          return res.json(staleCached);
-        }
-        throw new Error('address rewards in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async (): Promise<RewardsResponsePayload> => {
+    const payload = await rewardsCache.get(address, async () => {
       const [coinbaseAgg, stakes] = await Promise.all([
         Transaction.aggregate<AggResult>(
           buildRewardPipeline(
@@ -611,7 +531,7 @@ router.get('/:address/rewards', withCachePolicy('short'), async (req: Request, r
       ]);
 
       const cb = coinbaseAgg[0];
-      const payload: RewardsResponsePayload = {
+      return {
         success: true,
         data: {
           address,
@@ -623,24 +543,8 @@ router.get('/:address/rewards', withCachePolicy('short'), async (req: Request, r
           lastStakeAt: stakes.lastBlocktime,
         },
       };
-      setRewardsCache(cacheKey, payload);
-      return payload;
-    })();
-
-    rewardsInFlight.set(cacheKey, fetchPromise);
-    try {
-      const payload = await fetchPromise;
-      return res.json(payload);
-    } catch (error) {
-      if (staleCached) {
-        return res.json(staleCached);
-      }
-      throw error;
-    } finally {
-      if (rewardsInFlight.get(cacheKey) === fetchPromise) {
-        rewardsInFlight.delete(cacheKey);
-      }
-    }
+    });
+    return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch address rewards', error);
   }
@@ -666,26 +570,7 @@ router.get('/:address/graph', withCachePolicy('short'), async (req: Request, res
     const { depth, maxNodes, maxEdges } = queryParsed.data;
     const cacheKey = `${address}:${depth}:${maxNodes}:${maxEdges}`;
 
-    const cached = getGraphCache(cacheKey);
-    if (cached) {
-      return res.json(cached);
-    }
-    const staleCached = getGraphStaleCache(cacheKey);
-
-    const pending = graphInFlight.get(cacheKey);
-    if (pending) {
-      try {
-        const payload = await pending;
-        return res.json(payload);
-      } catch {
-        if (staleCached) {
-          return res.json(staleCached);
-        }
-        throw new Error('address graph in-flight query failed');
-      }
-    }
-
-    const buildPromise = (async (): Promise<GraphResponsePayload> => {
+    const payload = await graphCache.get(cacheKey, async () => {
       const { nodes, edges } = await buildAddressGraph(address, depth, maxNodes, maxEdges);
 
       return {
@@ -701,23 +586,8 @@ router.get('/:address/graph', withCachePolicy('short'), async (req: Request, res
           edges,
         },
       };
-    })();
-    graphInFlight.set(cacheKey, buildPromise);
-
-    try {
-      const payload = await buildPromise;
-      setGraphCache(cacheKey, payload);
-      return res.json(payload);
-    } catch (error) {
-      if (staleCached) {
-        return res.json(staleCached);
-      }
-      throw error;
-    } finally {
-      if (graphInFlight.get(cacheKey) === buildPromise) {
-        graphInFlight.delete(cacheKey);
-      }
-    }
+    });
+    return res.json(payload);
   } catch (error) {
     return sendInternalError(res, 'Failed to fetch address graph', error);
   }

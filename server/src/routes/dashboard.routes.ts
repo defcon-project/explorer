@@ -4,6 +4,7 @@ import { SyncState } from '../models/SyncState';
 import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { getChainEpoch } from '../services/chainEpoch.service';
 import { getChainTip } from '../services/chainTip.service';
 import { rpcService } from '../services/rpc.service';
 import { getStatsData } from '../services/stats.service';
@@ -97,11 +98,19 @@ type DashboardPayload = {
   };
 };
 
-// Moves on when a block is indexed at the chain tip. A snapshot of an earlier generation is out of
-// date even within its TTL; it stays only as the fallback for a failed rebuild.
-let generation = 0;
-let cached: { atMs: number; payload: DashboardPayload; generation: number } | null = null;
-let inFlight: { generation: number; promise: Promise<DashboardPayload> } | null = null;
+// Moves on when a block is indexed at the chain tip, and with the chain epoch when blocks were
+// replaced. A snapshot of an earlier generation is out of date even within its TTL; it stays only as
+// the fallback for a failed rebuild, and one from before a rollback (an earlier epoch) not even so.
+let tipBlocks = 0;
+const currentGeneration = () => tipBlocks + getChainEpoch();
+type Snapshot = { atMs: number; payload: DashboardPayload; generation: number; epoch: number };
+let cached: Snapshot | null = null;
+let inFlight: { generation: number; epoch: number; promise: Promise<DashboardPayload> } | null = null;
+
+/** The snapshot that can stand in for a build: of the current chain, and not too old. */
+function usableSnapshot(): Snapshot | null {
+  return cached && cached.epoch === getChainEpoch() && Date.now() - cached.atMs < STALE_MAX_MS ? cached : null;
+}
 
 async function buildDashboardPayload(): Promise<DashboardPayload> {
   const [stats, tip, blocks, txs, transferCandidates, syncState, daemonHeightResult] = await Promise.all([
@@ -160,13 +169,14 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
 }
 
 export async function getDashboardPayload(): Promise<DashboardPayload> {
+  const generation = currentGeneration();
   if (cached && cached.generation === generation && Date.now() - cached.atMs < TTL_MS) {
     return cached.payload;
   }
 
   // A build that started before the latest block is not joined: it may have read the old lists.
   if (!inFlight || inFlight.generation !== generation) {
-    inFlight = { generation, promise: buildDashboardPayload() };
+    inFlight = { generation, epoch: getChainEpoch(), promise: buildDashboardPayload() };
   }
 
   const activeInFlight = inFlight;
@@ -174,7 +184,7 @@ export async function getDashboardPayload(): Promise<DashboardPayload> {
     const payload = await activeInFlight.promise;
     // An older build that finishes late does not replace a newer snapshot.
     if (!cached || activeInFlight.generation >= cached.generation) {
-      cached = { atMs: Date.now(), payload, generation: activeInFlight.generation };
+      cached = { atMs: Date.now(), payload, generation: activeInFlight.generation, epoch: activeInFlight.epoch };
     }
     return payload;
   } finally {
@@ -188,12 +198,12 @@ export async function getDashboardPayload(): Promise<DashboardPayload> {
  * The overview the server puts into the home page's HTML. The page asks for a fresh copy as soon
  * as it runs, so the kept snapshot, up to STALE_MAX_MS old, goes into the page at once; when it
  * is out of date (past its TTL, or from before the latest block) it is rebuilt behind it. Only
- * without a usable snapshot (just after a start) does the page wait for a build.
+ * without a usable snapshot (just after a start, or a rollback) does the page wait for a build.
  */
 export async function getDashboardBootPayload(): Promise<DashboardPayload> {
-  const kept = cached;
-  if (!kept || Date.now() - kept.atMs >= STALE_MAX_MS) return getDashboardPayload();
-  if (kept.generation !== generation || Date.now() - kept.atMs >= TTL_MS) {
+  const kept = usableSnapshot();
+  if (!kept) return getDashboardPayload();
+  if (kept.generation !== currentGeneration() || Date.now() - kept.atMs >= TTL_MS) {
     getDashboardPayload().catch((error) => logger.debug('Home page overview rebuild failed:', error));
   }
   return kept.payload;
@@ -209,18 +219,16 @@ export async function prewarmDashboardOverviewCache(): Promise<void> {
  * current snapshot stays as the fallback for a failed rebuild.
  */
 export function invalidateDashboardCache(): void {
-  generation += 1;
+  tipBlocks += 1;
 }
 
 router.get('/overview', withCachePolicy('no-store'), async (_req: Request, res: Response) => {
   try {
-    const staleFallbackAllowed = !!cached && Date.now() - cached.atMs < STALE_MAX_MS;
     try {
       return res.json(await getDashboardPayload());
     } catch (error) {
-      if (staleFallbackAllowed && cached) {
-        return res.json(cached.payload);
-      }
+      const kept = usableSnapshot();
+      if (kept) return res.json(kept.payload);
       throw error;
     }
   } catch (error) {

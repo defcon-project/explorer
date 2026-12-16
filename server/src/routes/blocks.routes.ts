@@ -5,6 +5,7 @@ import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
 import { loadBlockRoles, withBlockProducers } from '../services/blockRoles.service';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { createChainCache } from '../utils/chainCache';
 import { normalizeBlockAmounts, normalizeTransactionAmounts } from '../utils/amounts';
 import {
   blocksRangeQuerySchema,
@@ -23,74 +24,38 @@ const BLOCK_SUMMARY_TTL_MS = Math.max(1000, Math.min(15_000, config.cache.ttlSec
 const BLOCK_SUMMARY_STALE_MAX_MS = Math.max(BLOCK_SUMMARY_TTL_MS * 4, 90_000);
 const BLOCK_TX_PAGE_TTL_MS = Math.max(1000, Math.min(12_000, config.cache.ttlSeconds * 1000));
 const BLOCK_TX_PAGE_STALE_MAX_MS = Math.max(BLOCK_TX_PAGE_TTL_MS * 4, 90_000);
-const latestBlocksCache = new Map<number, { atMs: number; data: Array<Record<string, unknown>> }>();
-const TOTAL_BLOCK_COUNT_TTL_MS = 15_000;
-let totalBlockCountCache: { atMs: number; total: number } | null = null;
-let totalBlockCountInFlight: Promise<number> | null = null;
-const latestBlocksInFlight = new Map<number, Promise<Array<Record<string, unknown>>>>();
-const BLOCK_SUMMARY_CACHE_LIMIT = 300;
-const BLOCK_TX_PAGE_CACHE_LIMIT = 500;
-const blockSummaryCache = new Map<string, { atMs: number; payload: unknown }>();
-const blockTxPageCache = new Map<string, { atMs: number; payload: unknown }>();
+
 type BlockSummary = Record<string, unknown> & { height: number };
 // The cache holds the block and the tip height it was read at, not the answer: the confirmations
 // are counted from the chain tip each time the block is served.
 type BlockSummaryEntry = { block: BlockSummary; bestHeight: number };
-const blockSummaryInFlight = new Map<string, Promise<BlockSummaryEntry | null>>();
-const blockTxPageInFlight = new Map<
-  string,
-  Promise<{
-    success: true;
-    data: Array<Record<string, unknown>>;
-    pagination: { page: number; limit: number; total: number; pages: number };
-  }>
->();
+type BlockTxPage = {
+  success: true;
+  data: Array<Record<string, unknown>>;
+  pagination: { page: number; limit: number; total: number; pages: number };
+};
 
-function setLruCached(
-  store: Map<string, { atMs: number; payload: unknown }>,
-  key: string,
-  payload: unknown,
-  maxSize: number
-): void {
-  if (store.has(key)) {
-    store.delete(key);
-  } else if (store.size >= maxSize) {
-    const oldest = store.keys().next().value;
-    if (oldest) store.delete(oldest);
-  }
-  store.set(key, { atMs: Date.now(), payload });
-}
+const latestBlocksCache = createChainCache<number, Array<Record<string, unknown>>>({
+  ttlMs: LATEST_BLOCKS_TTL_MS,
+  staleMs: LATEST_BLOCKS_STALE_MAX_MS,
+  maxEntries: 100,
+});
+const totalBlockCountCache = createChainCache<'total', number>({ ttlMs: 15_000, maxEntries: 1 });
+const blockSummaryCache = createChainCache<string, BlockSummaryEntry | null>({
+  ttlMs: BLOCK_SUMMARY_TTL_MS,
+  staleMs: BLOCK_SUMMARY_STALE_MAX_MS,
+  maxEntries: 300,
+  // A block that is not indexed yet may be there a moment later.
+  keep: (entry) => entry !== null,
+});
+const blockTxPageCache = createChainCache<string, BlockTxPage>({
+  ttlMs: BLOCK_TX_PAGE_TTL_MS,
+  staleMs: BLOCK_TX_PAGE_STALE_MAX_MS,
+  maxEntries: 500,
+});
 
-function peekLruCached(
-  store: Map<string, { atMs: number; payload: unknown }>,
-  key: string
-): { atMs: number; payload: unknown } | null {
-  return store.get(key) ?? null;
-}
-
-function isFresh(cachedAtMs: number, ttlMs: number): boolean {
-  return Date.now() - cachedAtMs < ttlMs;
-}
-
-async function getTotalBlockCount(): Promise<number> {
-  if (totalBlockCountCache && isFresh(totalBlockCountCache.atMs, TOTAL_BLOCK_COUNT_TTL_MS)) {
-    return totalBlockCountCache.total;
-  }
-
-  if (totalBlockCountInFlight) {
-    return totalBlockCountInFlight;
-  }
-
-  totalBlockCountInFlight = Block.countDocuments()
-    .then((total) => {
-      totalBlockCountCache = { atMs: Date.now(), total };
-      return total;
-    })
-    .finally(() => {
-      totalBlockCountInFlight = null;
-    });
-
-  return totalBlockCountInFlight;
+function getTotalBlockCount(): Promise<number> {
+  return totalBlockCountCache.get('total', async () => Block.countDocuments());
 }
 
 const BLOCK_LIST_PROJECTION = {
@@ -128,9 +93,9 @@ function withBlockConfirmations<T extends { height: number; confirmations?: numb
   return block;
 }
 
-/** The current tip height; if the tip cannot be read, the last height known to the caller. */
-function tipHeightOr(fallback: number): Promise<number> {
-  return getChainTip().then((tip) => tip.height, () => fallback);
+/** The current tip height, or null when the tip cannot be read. */
+function readTipHeight(): Promise<number | null> {
+  return getChainTip().then((tip) => tip.height, () => null);
 }
 
 /** The answer for a cached block: a copy, with the confirmations counted from the given tip height. */
@@ -276,26 +241,7 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
       return sendValidationError(res, firstValidationIssueMessage(countParsed.error));
     }
     const { count } = countParsed.data;
-    const cached = latestBlocksCache.get(count);
-    if (cached && isFresh(cached.atMs, LATEST_BLOCKS_TTL_MS)) {
-      return res.json({ success: true, data: cached.data });
-    }
-
-    const staleFallbackAllowed = !!cached && isFresh(cached.atMs, LATEST_BLOCKS_STALE_MAX_MS);
-    const inFlight = latestBlocksInFlight.get(count);
-    if (inFlight) {
-      try {
-        const dedupedData = await inFlight;
-        return res.json({ success: true, data: dedupedData });
-      } catch {
-        if (staleFallbackAllowed && cached) {
-          return res.json({ success: true, data: cached.data });
-        }
-        throw new Error('Latest blocks in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async () => {
+    const data = await latestBlocksCache.get(count, async () => {
       const [blocks, tip] = await Promise.all([
         Block.find()
           .sort({ height: -1 })
@@ -305,28 +251,9 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
           .then(withBlockProducers),
         getChainTip(),
       ]);
-      const bestHeight = tip.height;
-      const data = blocks.map((block) =>
-        withBlockConfirmations(normalizeBlockAmounts(block), bestHeight)
-      );
-      latestBlocksCache.set(count, { atMs: Date.now(), data });
-      return data;
-    })();
-
-    latestBlocksInFlight.set(count, fetchPromise);
-    try {
-      const data = await fetchPromise;
-      return res.json({ success: true, data });
-    } catch (error) {
-      if (staleFallbackAllowed && cached) {
-        return res.json({ success: true, data: cached.data });
-      }
-      throw error;
-    } finally {
-      if (latestBlocksInFlight.get(count) === fetchPromise) {
-        latestBlocksInFlight.delete(count);
-      }
-    }
+      return blocks.map((block) => withBlockConfirmations(normalizeBlockAmounts(block), tip.height));
+    });
+    return res.json({ success: true, data });
   } catch (error) {
     sendInternalError(res, 'Failed to fetch blocks', error);
   }
@@ -341,80 +268,33 @@ router.get('/:hashOrHeight', withCachePolicy('short'), async (req: Request, res:
     // The schema lowers a hash, so it is also the cache key.
     const { hashOrHeight } = paramParsed.data;
     const isHeight = /^\d+$/.test(hashOrHeight);
-    const normalizedKey = isHeight ? `h:${hashOrHeight}` : `x:${hashOrHeight}`;
-    const cachedEntry = peekLruCached(blockSummaryCache, normalizedKey);
-    const cachedSummary = cachedEntry ? (cachedEntry.payload as BlockSummaryEntry) : null;
-    if (cachedEntry && cachedSummary && isFresh(cachedEntry.atMs, BLOCK_SUMMARY_TTL_MS)) {
-      const bestHeight = await tipHeightOr(cachedSummary.bestHeight);
-      if (!awaitsNextBlock(cachedSummary, bestHeight)) {
-        return res.json(blockSummaryPayload(cachedSummary, bestHeight));
-      }
+    const tipHeight = await readTipHeight();
+    const entry = await blockSummaryCache.get(
+      isHeight ? `h:${hashOrHeight}` : `x:${hashOrHeight}`,
+      async () => {
+        const query = isHeight ? { height: parseInt(hashOrHeight, 10) } : { hash: hashOrHeight };
+        const [block, tip] = await Promise.all([
+          Block.findOne(query).lean<Record<string, unknown> & { height: number }>(),
+          getChainTip(),
+        ]);
+        if (!block) return null;
+
+        // Who staked (or mined) the block and which masternode it paid; null where the chain data
+        // does not show it. `minedBy` stays as stored: the first address the coinbase pays.
+        const roles = await loadBlockRoles(block.txids);
+        return { block: { ...normalizeBlockAmounts(block), ...roles }, bestHeight: tip.height };
+      },
+      (cached) => cached === null || tipHeight === null || !awaitsNextBlock(cached, tipHeight)
+    );
+    if (!entry) {
+      return res
+        .status(404)
+        .json({ success: false, error: { code: 'NOT_FOUND', message: 'Block not found' } });
     }
-    const staleCached =
-      cachedEntry && cachedSummary && isFresh(cachedEntry.atMs, BLOCK_SUMMARY_STALE_MAX_MS)
-        ? cachedSummary
-        : null;
-    const answer = async (entry: BlockSummaryEntry) =>
-      res.json(blockSummaryPayload(entry, await tipHeightOr(entry.bestHeight)));
-    const inFlight = blockSummaryInFlight.get(normalizedKey);
-    if (inFlight) {
-      try {
-        const dedupedEntry = await inFlight;
-        if (!dedupedEntry) {
-          return res
-            .status(404)
-            .json({ success: false, error: { code: 'NOT_FOUND', message: 'Block not found' } });
-        }
-        return await answer(dedupedEntry);
-      } catch {
-        if (staleCached) {
-          return await answer(staleCached);
-        }
-        throw new Error('Block summary in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async () => {
-      const query = isHeight ? { height: parseInt(hashOrHeight, 10) } : { hash: hashOrHeight };
-      const [block, tip] = await Promise.all([
-        Block.findOne(query).lean<Record<string, unknown> & { height: number }>(),
-        getChainTip(),
-      ]);
-
-      if (!block) {
-        return null;
-      }
-
-      // Who staked (or mined) the block and which masternode it paid; null where the chain data
-      // does not show it. `minedBy` stays as stored: the first address the coinbase pays.
-      const roles = await loadBlockRoles(block.txids);
-      const entry: BlockSummaryEntry = {
-        block: { ...normalizeBlockAmounts(block), ...roles },
-        bestHeight: tip.height,
-      };
-      setLruCached(blockSummaryCache, normalizedKey, entry, BLOCK_SUMMARY_CACHE_LIMIT);
-      return entry;
-    })();
-
-    blockSummaryInFlight.set(normalizedKey, fetchPromise);
-    try {
-      const entry = await fetchPromise;
-      if (!entry) {
-        return res
-          .status(404)
-          .json({ success: false, error: { code: 'NOT_FOUND', message: 'Block not found' } });
-      }
-      return await answer(entry);
-    } catch (error) {
-      if (staleCached) {
-        return await answer(staleCached);
-      }
-      throw error;
-    } finally {
-      if (blockSummaryInFlight.get(normalizedKey) === fetchPromise) {
-        blockSummaryInFlight.delete(normalizedKey);
-      }
-    }
+    // The tip may have moved while the block was read. When it could not be read at all, the height
+    // the block was read at stands in.
+    const bestHeight = tipHeight === null ? null : await readTipHeight();
+    return res.json(blockSummaryPayload(entry, bestHeight ?? entry.bestHeight));
   } catch (error) {
     sendInternalError(res, 'Failed to fetch block', error);
   }
@@ -440,41 +320,7 @@ router.get('/:hashOrHeight/txs', withCachePolicy('short'), async (req: Request, 
 
     const isHeight = /^\d+$/.test(hashOrHeight);
     const cacheKey = `${isHeight ? 'h' : 'x'}:${hashOrHeight.toLowerCase()}:${page}:${limit}`;
-    const cachedEntry = peekLruCached(blockTxPageCache, cacheKey);
-    const cached =
-      cachedEntry && isFresh(cachedEntry.atMs, BLOCK_TX_PAGE_TTL_MS)
-        ? (cachedEntry.payload as {
-            success: true;
-            data: Array<Record<string, unknown>>;
-            pagination: { page: number; limit: number; total: number; pages: number };
-          })
-        : null;
-    if (cached) {
-      return res.json(cached);
-    }
-    const staleCached =
-      cachedEntry && isFresh(cachedEntry.atMs, BLOCK_TX_PAGE_STALE_MAX_MS)
-        ? (cachedEntry.payload as {
-            success: true;
-            data: Array<Record<string, unknown>>;
-            pagination: { page: number; limit: number; total: number; pages: number };
-          })
-        : null;
-    const staleFallbackAllowed = !!staleCached;
-    const inFlight = blockTxPageInFlight.get(cacheKey);
-    if (inFlight) {
-      try {
-        const dedupedPayload = await inFlight;
-        return res.json(dedupedPayload);
-      } catch {
-        if (staleFallbackAllowed && staleCached) {
-          return res.json(staleCached);
-        }
-        throw new Error('Block tx page in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async () => {
+    const payload = await blockTxPageCache.get(cacheKey, async () => {
       const query = isHeight ? { blockheight: parseInt(hashOrHeight, 10) } : { blockhash: hashOrHeight };
 
       const [txs, blockDoc, tip] = await Promise.all([
@@ -485,34 +331,12 @@ router.get('/:hashOrHeight/txs', withCachePolicy('short'), async (req: Request, 
         getChainTip(),
       ]);
       const total = blockDoc?.nTx ?? 0;
-      const bestHeight = tip.height;
       const data = txs.map((tx) =>
-        withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), bestHeight)
+        withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), tip.height)
       );
-
-      const payload = {
-        success: true as const,
-        data,
-        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
-      };
-      setLruCached(blockTxPageCache, cacheKey, payload, BLOCK_TX_PAGE_CACHE_LIMIT);
-      return payload;
-    })();
-
-    blockTxPageInFlight.set(cacheKey, fetchPromise);
-    try {
-      const payload = await fetchPromise;
-      return res.json(payload);
-    } catch (error) {
-      if (staleFallbackAllowed && staleCached) {
-        return res.json(staleCached);
-      }
-      throw error;
-    } finally {
-      if (blockTxPageInFlight.get(cacheKey) === fetchPromise) {
-        blockTxPageInFlight.delete(cacheKey);
-      }
-    }
+      return { success: true, data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+    });
+    return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch transactions', error);
   }

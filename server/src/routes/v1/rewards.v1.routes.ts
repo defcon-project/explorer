@@ -3,6 +3,7 @@ import { masternodePaymentAt } from '@defcon/shared';
 import { Block } from '../../models/Block';
 import { config } from '../../config';
 import { withCachePolicy } from '../../middleware/cachePolicy';
+import { createChainCache } from '../../utils/chainCache';
 import { resolveV231ActivationHeight } from '../../services/v231Activation.service';
 import { satToCoin, type SatLike } from '../../utils/amounts';
 import { sendInternalError } from '../../utils/validation';
@@ -19,35 +20,15 @@ type CurrentRewardsPayload = {
     source: 'derived';
   };
 };
-let currentRewardsCache: { atMs: number; payload: CurrentRewardsPayload } | null = null;
-let currentRewardsInFlight: Promise<CurrentRewardsPayload> | null = null;
-
-function isFresh(atMs: number, ttlMs: number): boolean {
-  return Date.now() - atMs < ttlMs;
-}
+const currentRewardsCache = createChainCache<'current', CurrentRewardsPayload>({
+  ttlMs: CURRENT_REWARDS_TTL_MS,
+  staleMs: CURRENT_REWARDS_STALE_MAX_MS,
+  maxEntries: 1,
+});
 
 router.get('/current', withCachePolicy('short'), async (_req: Request, res: Response) => {
   try {
-    if (currentRewardsCache && isFresh(currentRewardsCache.atMs, CURRENT_REWARDS_TTL_MS)) {
-      return res.json(currentRewardsCache.payload);
-    }
-
-    const staleFallbackAllowed =
-      !!currentRewardsCache && isFresh(currentRewardsCache.atMs, CURRENT_REWARDS_STALE_MAX_MS);
-
-    if (currentRewardsInFlight) {
-      try {
-        const deduped = await currentRewardsInFlight;
-        return res.json(deduped);
-      } catch {
-        if (staleFallbackAllowed && currentRewardsCache) {
-          return res.json(currentRewardsCache.payload);
-        }
-        throw new Error('Current rewards in-flight query failed');
-      }
-    }
-
-    const fetchPromise = (async (): Promise<CurrentRewardsPayload> => {
+    const payload = await currentRewardsCache.get('current', async () => {
       const [latestBlock, v231Height] = await Promise.all([
         Block.findOne().sort({ height: -1 }).select({ height: 1, rewardSat: 1 }).lean<{ height?: number; rewardSat?: SatLike }>(),
         resolveV231ActivationHeight(),
@@ -64,29 +45,12 @@ router.get('/current', withCachePolicy('short'), async (_req: Request, res: Resp
         stakeReward = Math.max(0, blockRewardTotal - mnReward);
       }
 
-      const payload: CurrentRewardsPayload = {
+      return {
         success: true,
         data: { blockRewardTotal, mnReward, stakeReward, source: 'derived' },
       };
-      currentRewardsCache = { atMs: Date.now(), payload };
-      return payload;
-    })();
-
-    currentRewardsInFlight = fetchPromise;
-    try {
-      const payload = await fetchPromise;
-      return res.json(payload);
-    } catch (error) {
-      if (staleFallbackAllowed && currentRewardsCache) {
-        return res.json(currentRewardsCache.payload);
-      }
-      throw error;
-    } finally {
-      if (currentRewardsInFlight === fetchPromise) {
-        currentRewardsInFlight = null;
-      }
-    }
-
+    });
+    return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch current rewards', error);
   }

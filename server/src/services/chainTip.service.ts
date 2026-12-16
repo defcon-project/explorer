@@ -14,6 +14,8 @@ interface ChainTip {
 
 let cached: { atMs: number; tip: ChainTip } | null = null;
 let inFlight: Promise<ChainTip> | null = null;
+/** How often the tip has moved. */
+let moves = 0;
 
 const TTL_MS = 10_000; // 10 seconds — fresh enough for explorer, avoids DB spam
 
@@ -24,7 +26,8 @@ export async function getChainTip(): Promise<ChainTip> {
   }
   if (inFlight) return inFlight;
 
-  inFlight = (async () => {
+  const movesBefore = moves;
+  const read = (async () => {
     const block = await Block.findOne()
       .sort({ height: -1 })
       .select({ height: 1, time: 1, hash: 1 })
@@ -36,19 +39,22 @@ export async function getChainTip(): Promise<ChainTip> {
       hash: block?.hash,
     };
 
-    cached = { atMs: now, tip };
+    // A read that was running when the tip moved may have seen the old one: it is not kept.
+    if (moves === movesBefore) cached = { atMs: now, tip };
     return tip;
   })();
 
+  inFlight = read;
   try {
-    return await inFlight;
+    return await read;
   } finally {
-    inFlight = null;
+    if (inFlight === read) inFlight = null;
   }
 }
 
-/** Call after sync service indexes a new block to keep the tip fresh. */
+/** The indexer calls this when the tip moved: after a new block, and after a rollback. */
 export function invalidateChainTip(): void {
+  moves += 1;
   cached = null;
   inFlight = null;
 }

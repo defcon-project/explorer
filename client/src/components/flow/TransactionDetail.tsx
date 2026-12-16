@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { HiOutlineArrowLeft, HiOutlineArrowRight, HiOutlineChevronRight } from 'react-icons/hi2';
+import type { ChainRecord } from '../../hooks/useChainRecord';
 import type { TxView } from '../../types/api';
 import { formatBytes, formatNumber, truncateHash } from '../../utils/formatters';
 import { addressPath, blockPath, txPath } from '../../utils/routes';
@@ -146,18 +147,21 @@ function TechnicalDetails({ tx }: { tx: TxView }) {
 }
 
 /** The transaction page below its heading: block, time and fee, every input and output, and the technical details. */
-export default function TransactionDetail({ tx }: { tx: TxView }) {
+export default function TransactionDetail({ tx }: { tx: ChainRecord<TxView> }) {
   const hasHeight = typeof tx.blockheight === 'number' && Number.isFinite(tx.blockheight);
   const hasTime = typeof tx.blocktime === 'number' && tx.blocktime > 0;
   return (
     <>
       <dl className="tx-facts">
         <div className="tx-fact">
-          <dt>Block</dt>
+          <dt>{tx.replaced ? 'Replaced block' : 'Block'}</dt>
           <dd>
-            {hasHeight ? (
+            {!hasHeight ? 'N/A' : tx.replaced ? (
+              // Another block has this height now, so the number is not a link.
+              `#${formatNumber(tx.blockheight)}`
+            ) : (
               <Link to={blockPath(tx.blockheight)} className="hash">#{formatNumber(tx.blockheight)}</Link>
-            ) : 'N/A'}
+            )}
           </dd>
         </div>
         <div className="tx-fact">

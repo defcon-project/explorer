@@ -333,14 +333,24 @@
   min-width: 0;
 }
 
+/* As tall as the "Hide rewards" label, so that both headers are equally high. */
+.latest-card .card-title {
+  min-height: 40px;
+}
+
 .latest-list {
   display: flex;
   flex-direction: column;
   gap: 0;
 }
 
+/*
+ * Side by side, the two lists line up row by row and end together. A transaction row is the taller
+ * one, because of its badge, so a block row takes that height too.
+ */
 .latest-item-shell,
 .latest-item {
+  min-height: 4.75rem;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -360,12 +370,17 @@
   align-items: center;
   gap: 12px;
   padding: 12px 8px;
-  border: none;
   background: transparent;
   color: inherit;
   text-decoration: none;
   text-align: left;
   cursor: pointer;
+}
+
+/* A block's button fills its row above the line, and keeps that height when the block is opened. */
+.latest-item-trigger {
+  min-height: calc(4.75rem - 1px);
+  border: none;
 }
 
 .latest-item-trigger:hover,
@@ -661,6 +676,19 @@
   color: var(--success);
   border-color: rgba(var(--success-rgb), 0.35);
   background: var(--success-soft);
+}
+
+/* Narrower than this, transactions wrap and the lists could not stay level: one goes under the other. */
+@media (max-width: 1120px) {
+  .dashboard-latest {
+    grid-template-columns: 1fr;
+  }
+
+  .latest-item-shell,
+  .latest-item-trigger,
+  .latest-item {
+    min-height: 0;
+  }
 }
 
 @media (max-width: 1080px) {

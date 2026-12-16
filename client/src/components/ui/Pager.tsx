@@ -8,10 +8,15 @@ interface PagerProps {
   onPage: (page: number) => void;
   /** Names the navigation landmark, for example "Masternode pages". */
   label: string;
+  /**
+   * For a list that loads each page from the server: the page that is loading while the rows of
+   * `page` stand in for it, otherwise `null`. Given, the pager announces the load in a line below.
+   */
+  loadingPage?: number | null;
 }
 
 /** First / previous / next / last buttons with "Page X of Y". Renders nothing for a single page. */
-export default function Pager({ page, pages, onPage, label }: PagerProps) {
+export default function Pager({ page, pages, onPage, label, loadingPage }: PagerProps) {
   const labelRef = useRef<HTMLSpanElement>(null);
   if (pages <= 1) return null;
   const go = (target: number) => {
@@ -20,7 +25,7 @@ export default function Pager({ page, pages, onPage, label }: PagerProps) {
     // On the first or last page the pressed button turns disabled and would drop keyboard focus.
     if (next === 1 || next === pages) labelRef.current?.focus({ preventScroll: true });
   };
-  return (
+  const nav = (
     <nav className="pagination" aria-label={label}>
       <button type="button" onClick={() => go(1)} disabled={page <= 1} aria-label="First page">
         &laquo;
@@ -38,5 +43,15 @@ export default function Pager({ page, pages, onPage, label }: PagerProps) {
         &raquo;
       </button>
     </nav>
+  );
+  if (loadingPage === undefined) return nav;
+  return (
+    <>
+      {nav}
+      {/* Always present, so the announcement is heard and the page below does not jump. */}
+      <p className="pager-status" role="status">
+        {loadingPage != null ? `Loading page ${formatNumber(loadingPage)}...` : ''}
+      </p>
+    </>
   );
 }

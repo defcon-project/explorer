@@ -80,15 +80,10 @@
 }
 
 .mempool-empty,
-.mempool-loading,
-.mempool-error {
+.mempool-loading {
   padding: 2.5rem 1rem;
   text-align: center;
   color: var(--text-muted);
-}
-
-.mempool-error {
-  color: var(--status-banned);
 }
 
 /* Minimal UI overrides */

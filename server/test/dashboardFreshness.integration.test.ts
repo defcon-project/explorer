@@ -56,7 +56,9 @@ function daemonAt(tip: number) {
 const overview = async (app: express.Express) => {
   const res = await request(app).get('/api/dashboard/overview');
   expect(res.status).toBe(200);
-  return res.body.data as { blocks: Array<{ height: number }>; stats: { blockHeight: number } };
+  return res.body.data as {
+    blocks: Array<{ height: number }>; stats: { blockHeight: number }; ageSeconds?: unknown; stale?: unknown;
+  };
 };
 
 const statsHeight = async (app: express.Express) => {
@@ -246,7 +248,55 @@ describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB'
     await refreshesDone();
   });
 
+  it('every answer says how old its overview is by the server clock, and only the fallback for a failed rebuild says it is stale', async () => {
+    daemonAt(9);
+    await syncService.sync();
+    await refreshesDone();
+    // A new block: the next answer is built for it.
+    dashboard.invalidateDashboardCache();
+    const before = Date.now();
+    const fresh = await overview(app);
+    const built = Date.now(); // the overview was built between `before` and now
+    const slack = Math.ceil((built - before) / 1000);
+    expect(fresh.blocks[0].height).toBe(9);
+    expect(fresh.ageSeconds).toBeGreaterThanOrEqual(0);
+    expect(fresh.ageSeconds).toBeLessThanOrEqual(slack);
+    expect(fresh).not.toHaveProperty('stale');
+
+    // Within its lifetime the same overview answers again, ten seconds older.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(built + 10_000);
+    const kept = await overview(app);
+    expect(kept.ageSeconds).toBeGreaterThanOrEqual(10);
+    expect(kept.ageSeconds).toBeLessThanOrEqual(10 + slack);
+    expect(kept).not.toHaveProperty('stale');
+
+    // Past its lifetime the rebuild fails: the same rows answer as the fallback, and say so.
+    const blockQueries = vi.spyOn(Block, 'find').mockReturnValue(unavailable as never);
+    clock.mockReturnValue(built + 90_000);
+    const fallback = await overview(app);
+    expect(blockQueries).toHaveBeenCalled();
+    expect(fallback.blocks[0].height).toBe(9);
+    expect(fallback.stale).toBe(true);
+    expect(fallback.ageSeconds).toBeGreaterThanOrEqual(90);
+    expect(fallback.ageSeconds).toBeLessThanOrEqual(90 + slack);
+
+    // The mark belongs to that answer, not to the kept overview: an ordinary answer from it has none.
+    clock.mockReturnValue(built + 10_000);
+    const again = await overview(app);
+    expect(again).not.toHaveProperty('stale');
+    expect(again.ageSeconds).toBeLessThanOrEqual(10 + slack);
+
+    // Older than two minutes the kept overview is no fallback any more: the request fails.
+    clock.mockReturnValue(built + 200_000);
+    const late = await request(app).get('/api/dashboard/overview');
+    expect(late.status).toBe(500);
+    expect(late.body.data).toBeUndefined();
+    clock.mockRestore();
+    await refreshesDone();
+  }, DB_TEST_TIMEOUT);
+
   it('the home page HTML gets the kept overview at once while it is rebuilt, and waits only for one too old to use', async () => {
+    const testStart = Date.now();
     daemonAt(9);
     await syncService.sync();
     await refreshesDone();
@@ -263,7 +313,13 @@ describe.skipIf(!baseUri)('home page after a new block, with disposable MongoDB'
     const clock = vi.spyOn(Date, 'now').mockReturnValue(startedAt + 40_000);
     const script = await within(buildBootScript('/'), 2_000);
     expect(script).not.toBe('still waiting');
-    expect(bootOverview(script as string).blocks[0].height).toBe(9);
+    const boot = bootOverview(script as string);
+    expect(boot.blocks[0].height).toBe(9);
+    // It carries its age by the server clock (it was built in this test, before `startedAt`), and
+    // no stale mark: nothing has failed yet.
+    expect(boot.ageSeconds).toBeGreaterThanOrEqual(40);
+    expect(boot.ageSeconds).toBeLessThanOrEqual(40 + Math.ceil((startedAt - testStart) / 1000));
+    expect(boot).not.toHaveProperty('stale');
     // The rebuild has started behind it, and an ordinary request waits for it, as before.
     expect(blockQueries).toHaveBeenCalled();
     const ordinary = dashboard.getDashboardPayload();

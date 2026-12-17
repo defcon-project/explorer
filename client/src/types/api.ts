@@ -213,6 +213,10 @@ export interface SyncStatusView {
 }
 
 export interface DashboardOverviewView {
+  /** Seconds since the server built this overview, by the server's clock; absent from older servers. */
+  ageSeconds?: number;
+  /** True when a rebuild failed and the server answered with the overview it kept. */
+  stale?: boolean;
   stats: StatsView;
   sync: Pick<SyncStatusView, 'isRunning' | 'lastSyncedHeight' | 'daemonHeight' | 'blocksRemaining' | 'progress' | 'error'>;
   blocks: DashboardBlockView[];

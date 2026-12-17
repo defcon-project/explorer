@@ -108,6 +108,25 @@ const currentGeneration = () => tipBlocks + getChainEpoch();
 type Snapshot = { atMs: number; payload: DashboardPayload; generation: number; epoch: number };
 let cached: Snapshot | null = null;
 let inFlight: { generation: number; epoch: number; promise: Promise<DashboardPayload> } | null = null;
+// When each overview's build started, for the age its answers give. Kept beside the payload, which
+// every answer and the snapshot share, so that an answer never writes into it.
+const builtAt = new WeakMap<DashboardPayload, number>();
+
+/** An overview as an answer gives it: with its age, and marked when it stands in for a failed rebuild. */
+type AgedDashboardPayload = DashboardPayload & {
+  data: DashboardPayload['data'] & { ageSeconds?: number; stale?: true };
+};
+
+/**
+ * A copy of the overview with its age in whole seconds by the server's clock (a visitor's clock may
+ * be off, so the answer gives no time of day), and `stale: true` when it is the fallback for a
+ * failed rebuild. Without a known build time there is no age.
+ */
+function withAge(payload: DashboardPayload, stale = false): AgedDashboardPayload {
+  const at = builtAt.get(payload);
+  const age = at == null ? {} : { ageSeconds: Math.max(0, Math.floor((Date.now() - at) / 1000)) };
+  return { ...payload, data: { ...payload.data, ...age, ...(stale ? { stale: true as const } : {}) } };
+}
 
 /** The snapshot that can stand in for a build: of the current chain, and not too old. */
 function usableSnapshot(): Snapshot | null {
@@ -198,7 +217,12 @@ export async function getDashboardPayload(): Promise<DashboardPayload> {
 
   // A build that started before the latest block is not joined: it may have read the old lists.
   if (!inFlight || inFlight.generation !== generation) {
-    inFlight = { generation, epoch: getChainEpoch(), promise: buildDashboardPayload() };
+    const startedAt = Date.now();
+    const promise = buildDashboardPayload().then((payload) => {
+      builtAt.set(payload, startedAt);
+      return payload;
+    });
+    inFlight = { generation, epoch: getChainEpoch(), promise };
   }
 
   const activeInFlight = inFlight;
@@ -221,14 +245,16 @@ export async function getDashboardPayload(): Promise<DashboardPayload> {
  * as it runs, so the kept snapshot, up to STALE_MAX_MS old, goes into the page at once; when it
  * is out of date (past its TTL, or from before the latest block) it is rebuilt behind it. Only
  * without a usable snapshot (just after a start, or a rollback) does the page wait for a build.
+ * It carries its age, so that the page dates its rows by when they were built; it is never marked
+ * stale, because nothing has failed: the page's own request says whether the refresh works.
  */
-export async function getDashboardBootPayload(): Promise<DashboardPayload> {
+export async function getDashboardBootPayload(): Promise<AgedDashboardPayload> {
   const kept = usableSnapshot();
-  if (!kept) return getDashboardPayload();
+  if (!kept) return withAge(await getDashboardPayload());
   if (kept.generation !== currentGeneration() || Date.now() - kept.atMs >= TTL_MS) {
     getDashboardPayload().catch((error) => logger.debug('Home page overview rebuild failed:', error));
   }
-  return kept.payload;
+  return withAge(kept.payload);
 }
 
 export async function prewarmDashboardOverviewCache(): Promise<void> {
@@ -247,10 +273,11 @@ export function invalidateDashboardCache(): void {
 router.get('/overview', withCachePolicy('no-store'), async (_req: Request, res: Response) => {
   try {
     try {
-      return res.json(await getDashboardPayload());
+      return res.json(withAge(await getDashboardPayload()));
     } catch (error) {
+      // The rebuild failed: the kept overview answers, up to STALE_MAX_MS old, and says so.
       const kept = usableSnapshot();
-      if (kept) return res.json(kept.payload);
+      if (kept) return res.json(withAge(kept.payload, true));
       throw error;
     }
   } catch (error) {

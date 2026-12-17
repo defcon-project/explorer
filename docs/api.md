@@ -120,6 +120,25 @@ than `blockCount24h`.
   addresses never stake together in the 24 hours still counts once per address. The field is absent when
   no block of the day has a readable stake.
 
+### How old the home page overview is
+
+`GET /api/dashboard/overview` answers from a snapshot. It is rebuilt when a block arrives at the chain tip,
+and otherwise once it is older than 20 seconds (15 to 30, from `CACHE_TTL_SECONDS`). Its `data` says how
+old that snapshot is:
+
+- `ageSeconds`: whole seconds since the snapshot's build started, by the server's clock. It is an age and
+  not a time of day, because a visitor's clock can be off from the server's; the page counts it back from
+  when the answer arrived.
+- `stale: true`: the rebuild failed and the server answered with the snapshot it kept, up to two minutes
+  old. Without such a snapshot (younger than two minutes, and of the current chain after a rollback) the
+  request fails (500). The field is absent from every other answer.
+
+The overview the server puts into the home page HTML carries `ageSeconds` too, but never `stale`: the page
+asks for a fresh overview at once, and that request says whether the refresh works. The home page shows
+"The latest data could not be refreshed. Showing data from …" for a stale answer and when a refresh fails
+after the rows arrived, with the time the rows were built. Servers before 2026-12 sent neither field; the
+page then dates the rows from when they arrived.
+
 ### Current price
 
 `GET /api/market` returns the current price from the configured source. With Qutrade (the

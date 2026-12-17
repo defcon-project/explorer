@@ -39,10 +39,10 @@ const overviewData = (extra: Record<string, unknown> = {}) => ({
 });
 
 /** Serves the overview. It can fail (503), answer 200 with something else, be held back, or carry other data. */
-async function serveOverview(page: Page, data: Record<string, unknown> = overviewData()) {
+async function serveOverview(page: Page, initial: Record<string, unknown> = overviewData()) {
   const state = {
     asked: 0, failing: false, held: null as Promise<void> | null,
-    other: null as { contentType: string; body: string } | null,
+    other: null as { contentType: string; body: string } | null, data: initial,
   };
   await stubApi(page);
   await page.route('**/api/dashboard/overview*', async (route) => {
@@ -52,10 +52,12 @@ async function serveOverview(page: Page, data: Record<string, unknown> = overvie
       return route.fulfill({ status: 503, json: { success: false, error: { message: 'Home test: the overview fails' } } });
     }
     if (state.other) return route.fulfill({ status: 200, contentType: state.other.contentType, body: state.other.body });
-    return route.fulfill({ json: { success: true, data } });
+    return route.fulfill({ json: { success: true, data: state.data } });
   });
   return {
     asked: () => state.asked,
+    /** Answers with this overview from now on. */
+    serve: (data: Record<string, unknown>) => { state.data = data; },
     fail: () => { state.failing = true; },
     /** Answers 200 with this body in place of an overview. */
     answerWith: (contentType: string, body: string) => { state.other = { contentType, body }; },
@@ -211,7 +213,7 @@ test('a refresh that fails keeps the rows and says from when they are @smoke', a
   await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
 });
 
-test('rows that came with the page and could not be refreshed count from when the page was opened @smoke', async ({ page }) => {
+test('rows that came with the page without their age, and could not be refreshed, count from when the page was opened @smoke', async ({ page }) => {
   await page.clock.install({ time: new Date(NOW * 1000) });
   const served = await serveOverview(page);
   served.fail();
@@ -231,6 +233,82 @@ test('rows that came with the page and could not be refreshed count from when th
   const dataAt = await noticeTime(page);
   expect(dataAt).toBeGreaterThanOrEqual(NOW * 1000);
   expect(dataAt).toBeLessThanOrEqual(shownBy);
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+});
+
+// The server gives an overview's age, not its time of day: this computer's clock is two hours
+// ahead of the server's, and the time shown must still be 90 seconds before the answer.
+const SKEWED = NOW + 7_200;
+
+test('rows the server could not rebuild say so at once, with their age, also when this computer\'s clock is off @smoke', async ({ page }) => {
+  await page.clock.install({ time: new Date(SKEWED * 1000) });
+  await page.routeWebSocket('**/ws', (socket) => socket.close());
+  const served = await serveOverview(page, overviewData({ ageSeconds: 90, stale: true }));
+  await page.goto('/');
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+  const shownBy = await pageNow(page);
+
+  // No request failed: the server answered with the rows it kept, and said they are 90 seconds old.
+  await expect(staleNotice(page)).toBeVisible();
+  await expect(staleNotice(page)).toContainText('Showing data from 2026-09-05 13:58:');
+  const dataAt = await noticeTime(page);
+  expect(dataAt).toBeGreaterThanOrEqual(SKEWED * 1000 - 90_000);
+  expect(dataAt).toBeLessThanOrEqual(shownBy - 90_000);
+  await expect(txList(page).locator('.latest-item')).toHaveCount(10);
+
+  // A rebuilt overview arrives: the notice goes.
+  served.serve(overviewData({ ageSeconds: 0 }));
+  await staleNotice(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(staleNotice(page)).toHaveCount(0);
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+});
+
+test('rows that came with the page and could not be refreshed are dated by the age the server gave @smoke', async ({ page }) => {
+  await page.clock.install({ time: new Date(SKEWED * 1000) });
+  const served = await serveOverview(page);
+  served.fail();
+  // The server kept this overview for 90 seconds before it put it into the page.
+  await page.route((url) => url.pathname === '/', async (route) => {
+    const response = await route.fetch();
+    const boot = renderBootData({ dashboardOverview: overviewData({ ageSeconds: 90 }) });
+    await route.fulfill({ response, body: (await response.text()).replace('</head>', `${boot}</head>`) });
+  });
+  await page.goto('/');
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+  const shownBy = await pageNow(page);
+  await page.clock.runFor(2_000);
+  await expect.poll(() => served.asked()).toBeGreaterThan(1);
+
+  await expect(staleNotice(page)).toBeVisible();
+  const dataAt = await noticeTime(page);
+  expect(dataAt).toBeGreaterThanOrEqual(SKEWED * 1000 - 90_000);
+  expect(dataAt).toBeLessThanOrEqual(shownBy - 90_000);
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+});
+
+test('a refresh that brings an overview the server kept for a while ends the notice @smoke', async ({ page }) => {
+  await page.clock.install({ time: new Date(NOW * 1000) });
+  await page.routeWebSocket('**/ws', (socket) => socket.close());
+  const served = await serveOverview(page);
+  await page.goto('/');
+  await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
+  await page.clock.runFor(1_000);
+  await settle();
+
+  served.fail();
+  const before = served.asked();
+  await page.clock.runFor(15_000);
+  await expect.poll(() => served.asked()).toBeGreaterThan(before);
+  await page.clock.runFor(2_000);
+  await expect.poll(() => served.asked()).toBeGreaterThan(before + 1);
+  await expect(staleNotice(page)).toBeVisible();
+
+  // The answer is an overview the server built 15 seconds ago, before the request that failed. It
+  // is still a refresh that succeeded and no fallback, so the notice goes.
+  served.mend();
+  served.serve(overviewData({ ageSeconds: 15 }));
+  await staleNotice(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(staleNotice(page)).toHaveCount(0);
   await expect(blockList(page).locator('.latest-item-shell')).toHaveCount(10);
 });
 

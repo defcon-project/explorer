@@ -23,7 +23,7 @@ import {
 import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useNearViewport } from '../hooks/useNearViewport';
-import type { DashboardBlockView, DashboardOverviewView, DashboardTxView, TxListItemView, TxView } from '../types/api';
+import type { DashboardBlockView, DashboardTxView, TxListItemView, TxView } from '../types/api';
 import { classifyTransaction, isTransferTx } from '../components/flow/flowModel';
 import FilterChips, { type FilterChipOption } from '../components/ui/FilterChips';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
@@ -31,7 +31,7 @@ import MyMasternodesBand from '../components/dashboard/MyMasternodesBand';
 import StatePanel from '../components/ui/StatePanel';
 import TimeText from '../components/ui/TimeText';
 import { bootDataReadAt } from '../utils/bootData';
-import { isOverview } from '../utils/overviewAnswer';
+import { isOverview, keptOverview, type KeptOverview } from '../utils/overviewAnswer';
 import { useFavoriteMasternodes } from '../utils/favoriteMasternodes';
 import { buildFlowChartPoints, formatUtcHour, formatUtcHourSpan, type FlowPointInput } from '../components/dashboard/liveFlowModel';
 import './DashboardPage.css';
@@ -185,18 +185,12 @@ function HeroMetric({ label, value, note, title }: HeroMetricProps) {
   );
 }
 
-/**
- * The overview as this page keeps it: with the time its request was answered. The time travels
- * with the rows, so it stays theirs when the realtime connection updates other parts of the kept
- * overview. An overview the server put into the page has no such time.
- */
-type KeptOverview = DashboardOverviewView & { fetchedAt?: number };
-
+/** The overview with the time its request was answered and the time the server built it (see keptOverview). */
 async function fetchOverviewWithTime(): Promise<KeptOverview> {
   const overview = await fetchDashboardOverview();
   // A 200 that carries no overview is a failed request, like any other failure.
   if (!isOverview(overview)) throw new Error('The overview answer carries no overview.');
-  return { ...overview, fetchedAt: Date.now() };
+  return keptOverview(overview, Date.now());
 }
 
 /**
@@ -374,13 +368,18 @@ export default function DashboardPage() {
   const overviewUnavailable =
     !overview && (overviewQuery.isError || overviewQuery.errorUpdateCount > 0 || overviewQuery.isPaused);
   const overviewLoading = !overview && !overviewUnavailable;
-  // The rows on screen could not be refreshed: a request failed after they arrived. They are from
-  // the last answer that did arrive, or from the data the server put into the page.
+  // The rows on screen could not be refreshed: a request failed after they arrived, or the server
+  // answered with the overview it kept because its own rebuild failed. They are from the last answer
+  // that did arrive, or from the data the server put into the page.
   // The query's own error flag and update time cannot tell this: the realtime connection writes
   // the sync state and the newest block into the kept overview on every message, and such a write
   // clears the flag and renews the time while the rows stay as old as they were.
-  const overviewDataAt = overview?.fetchedAt ?? bootDataReadAt();
-  const overviewStale = overview != null && overviewQuery.errorUpdatedAt > (overviewDataAt ?? 0);
+  // A failed request is weighed against when the rows arrived, not when the server built them: an
+  // overview the server kept for a few seconds is still a refresh that worked.
+  const overviewArrivedAt = overview?.fetchedAt ?? bootDataReadAt();
+  const overviewDataAt = overview?.dataAt ?? overviewArrivedAt;
+  const overviewStale =
+    overview != null && (overview.stale === true || overviewQuery.errorUpdatedAt > (overviewArrivedAt ?? 0));
   const retryOverview = () => {
     void overviewQuery.refetch();
   };

@@ -56,7 +56,10 @@ describe('the home page overview for the page HTML, just after a start', () => {
     const payload = await first;
     expect((payload.data as unknown as { blocks: Array<{ height: number }> }).blocks.map((block) => block.height)).toEqual([9]);
 
-    // From then on the page gets the kept overview without waiting.
-    expect(await within(getDashboardBootPayload(), 50)).toBe(payload);
+    // From then on the page gets the kept overview without waiting: the same rows, with their age.
+    const again = await within(getDashboardBootPayload(), 50);
+    expect(again).not.toBe('still waiting');
+    expect((again as typeof payload).data.blocks).toBe(payload.data.blocks);
+    expect((again as typeof payload).data.ageSeconds).toBeGreaterThanOrEqual(0);
   });
 });

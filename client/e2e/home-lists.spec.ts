@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { stubApi } from './apiStub';
 
-// The home page lists: each block names the address that made it (not the masternode it paid),
-// each transaction carries the label the transaction page uses, rewards can be hidden, and the two
-// lists show the same number of rows.
+// The home page lists: each block names the address that made it (not the masternode it paid), the
+// transactions list shows only transfers unless "All" is chosen, where each transaction carries the
+// label the transaction page uses, and the two lists show the same number of rows.
 
 const NOW = 1_788_609_600; // 2026-09-05 12:00:00 UTC
 const STAKER = 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf';
@@ -34,9 +34,19 @@ const transfer = (n: number) => ({
   txid: txid('tr', n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 99.9,
   isCoinbase: false, vin: [{ address: SENDER }], vout: [pay(40, MINER), pay(59.9, SENDER)],
 });
-// Fourteen latest transactions, as an older server sent them: more rows than blocks.
+// Fourteen latest transactions: more rows than blocks.
 const TXS = [reward(0), stake(0), transfer(0), reward(1), stake(1), reward(2), stake(2), transfer(2), reward(3), stake(3), reward(4), stake(4), reward(5), stake(5)];
-const TRANSFERS = [transfer(0), transfer(2), transfer(6)];
+// The server's ten latest transfers, about one a day: the oldest is nine days old.
+const TRANSFERS = Array.from({ length: 10 }, (_, day) => transfer(day * 576));
+// What an older server's transfers list also held: the chain's own transactions and a masternode's provider transaction.
+const protocolTx = (n: number) => ({
+  txid: txid('qc', n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 0,
+  isCoinbase: false, version: 3, vin: [], vout: [],
+});
+const providerTx = (n: number, to: string) => ({
+  txid: txid(`pro${to.slice(1, 4)}`, n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 499,
+  isCoinbase: false, version: 3, vin: [{ address: SENDER }], vout: [pay(499, to)],
+});
 
 async function openHome(page: Page, overview: Record<string, unknown> = {}) {
   await page.clock.setFixedTime(new Date(NOW * 1000));
@@ -49,6 +59,8 @@ async function openHome(page: Page, overview: Record<string, unknown> = {}) {
 
 const blockList = (page: Page) => page.locator('.latest-card').filter({ has: page.getByRole('heading', { name: 'Latest Blocks' }) });
 const txList = (page: Page) => page.locator('.latest-card').filter({ has: page.getByRole('heading', { name: 'Latest Transactions' }) });
+const viewChoice = (page: Page) => txList(page).getByRole('group', { name: 'Transactions to show' });
+const viewButton = (page: Page, name: 'Transfers' | 'All') => viewChoice(page).getByRole('button', { name, exact: true });
 
 test('each latest block names the address that staked or mined it, never the masternode it paid @smoke', async ({ page }) => {
   await openHome(page);
@@ -75,6 +87,7 @@ test('a latest block row shows height, transactions, age and producer; its rewar
 
 test('each latest transaction carries the same label as the transaction page @smoke', async ({ page }) => {
   await openHome(page);
+  await viewButton(page, 'All').click();
   const rows = txList(page).locator('.latest-item');
 
   await expect(rows.nth(0).locator('.latest-kind')).toHaveText('Reward');
@@ -83,33 +96,88 @@ test('each latest transaction carries the same label as the transaction page @sm
   await expect(txList(page)).not.toContainText('Block Reward');
 });
 
-test('the two lists show the same number of rows @smoke', async ({ page }) => {
-  await openHome(page);
+test('the two lists show the same number of rows, in both views @smoke', async ({ page }) => {
+  await openHome(page, { transfers: [...TRANSFERS, transfer(7_000), transfer(7_001)] });
 
+  await expect(txList(page).locator('.latest-item')).toHaveCount(10);
+  await viewButton(page, 'All').click();
   await expect(txList(page).locator('.latest-item')).toHaveCount(10);
 });
 
-test('"Hide rewards" lists only other transactions and is remembered after a reload @smoke', async ({ page }) => {
+test('by default the list shows the latest transfers however old; "All" shows every transaction, and the choice is remembered @smoke', async ({ page }) => {
   await openHome(page);
-  const toggle = txList(page).getByRole('checkbox', { name: 'Hide rewards' });
-  await expect(toggle).not.toBeChecked();
-
-  await toggle.check();
   const rows = txList(page).locator('.latest-item');
-  await expect(rows).toHaveCount(3);
-  await expect(rows.locator('.latest-kind')).toHaveText(['Transfer', 'Transfer', 'Transfer']);
+  await expect(viewButton(page, 'Transfers')).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewButton(page, 'All')).toHaveAttribute('aria-pressed', 'false');
+  await expect(rows).toHaveCount(10);
+  await expect(rows.locator('.latest-kind')).toHaveText(Array<string>(10).fill('Transfer'));
+  await expect(rows.first().locator('.latest-time')).toHaveText('just now');
+  await expect(rows.last().locator('.latest-time')).toHaveText('9d ago');
+  await expect(rows.last()).toHaveAttribute('href', `/tx/${txid('tr', 9 * 576)}`);
+
+  await viewButton(page, 'All').click();
+  await expect(viewButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.locator('.latest-kind')).toHaveText(['Reward', 'Stake', 'Transfer', 'Reward', 'Stake', 'Reward', 'Stake', 'Transfer', 'Reward', 'Stake']);
 
   await page.reload();
-  await expect(txList(page).getByRole('checkbox', { name: 'Hide rewards' })).toBeChecked();
-  await expect(txList(page).locator('.latest-item')).toHaveCount(3);
+  await expect(viewButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.first().locator('.latest-kind')).toHaveText('Reward');
+
+  await viewButton(page, 'Transfers').click();
+  await page.reload();
+  await expect(viewButton(page, 'Transfers')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(10);
+  expect(await page.evaluate(() => window.localStorage.getItem('deftrack.latestTxView'))).toBeNull();
 });
 
-test('without a transfers list from the server, "Hide rewards" filters the latest transactions @smoke', async ({ page }) => {
+test('the view can be changed from the keyboard @smoke', async ({ page }) => {
+  await openHome(page);
+
+  await viewButton(page, 'All').focus();
+  await page.keyboard.press('Enter');
+  await expect(viewButton(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(txList(page).locator('.latest-item').first().locator('.latest-kind')).toHaveText('Reward');
+});
+
+test('an earlier "Hide rewards" choice is cleared, and the list opens on transfers @smoke', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('deftrack.hideRewards', '1'));
+  await openHome(page);
+
+  await expect(viewButton(page, 'Transfers')).toHaveAttribute('aria-pressed', 'true');
+  await expect(txList(page).getByRole('checkbox')).toHaveCount(0);
+  expect(await page.evaluate(() => window.localStorage.getItem('deftrack.hideRewards'))).toBeNull();
+});
+
+test('without a transfers list from the server, "Transfers" picks the transfers from the latest transactions @smoke', async ({ page }) => {
   await openHome(page, { transfers: undefined });
 
-  await txList(page).getByRole('checkbox', { name: 'Hide rewards' }).check();
+  const rows = txList(page).locator('.latest-item');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute('href', `/tx/${txid('tr', 0)}`);
+  await expect(rows.nth(1)).toHaveAttribute('href', `/tx/${txid('tr', 2)}`);
+});
 
-  await expect(txList(page).locator('.latest-item .latest-kind')).toHaveText(['Transfer', 'Transfer']);
+test('from an older server\'s transfers list, "Transfers" leaves out protocol and masternode transactions @smoke', async ({ page }) => {
+  await openHome(page, {
+    transfers: [protocolTx(0), providerTx(0, SENDER), transfer(0), protocolTx(1), stake(1), providerTx(2, MINER), transfer(2)],
+  });
+
+  const rows = txList(page).locator('.latest-item');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toHaveAttribute('href', `/tx/${txid('tr', 0)}`);
+  // A provider transaction that also pays another address moves coins.
+  await expect(rows.nth(1)).toHaveAttribute('href', `/tx/${txid('pro9No', 2)}`);
+  await expect(rows.nth(2)).toHaveAttribute('href', `/tx/${txid('tr', 2)}`);
+  await expect(txList(page)).not.toContainText('No coin transfer');
+});
+
+test('when no transfer was found the list says so, and "All" still lists the latest transactions @smoke', async ({ page }) => {
+  await openHome(page, { transfers: [] });
+
+  await expect(txList(page)).toContainText('No transfers found yet.');
+  await expect(txList(page).locator('.latest-item')).toHaveCount(0);
+  await viewButton(page, 'All').click();
+  await expect(txList(page).locator('.latest-item')).toHaveCount(10);
 });
 
 test('on a phone the amount of each latest transaction stays visible, and both cards fit the screen @smoke', async ({ page }) => {
@@ -119,7 +187,7 @@ test('on a phone the amount of each latest transaction stays visible, and both c
   await blockList(page).locator('.latest-item-trigger').first().click();
   const amount = txList(page).locator('.latest-item').first().locator('.latest-amount');
   await expect(amount).toBeVisible();
-  await expect(amount).toHaveText('10,000 DFCN');
+  await expect(amount).toHaveText('99.9 DFCN');
 
   // Element geometry, not page scroll width: the list section clips what overflows it.
   const right = async (locator: ReturnType<Page['locator']>) => {
@@ -133,12 +201,45 @@ test('on a phone the amount of each latest transaction stays visible, and both c
   for (const element of [
     amount,
     txList(page).getByRole('link', { name: 'View all' }),
-    txList(page).getByRole('checkbox', { name: 'Hide rewards' }),
+    viewButton(page, 'Transfers'),
+    viewButton(page, 'All'),
   ]) {
     expect(await right(element)).toBeLessThanOrEqual(txCardRight);
   }
   expect(await right(blockList(page).getByRole('link', { name: 'Open block' }))).toBeLessThanOrEqual(await right(blockList(page)));
 });
+
+for (const width of [360, 390]) {
+  test(`on a ${width} px phone a long amount takes its own line, and the transaction id keeps its room @smoke`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    // Transfers of millions, to the satoshi, are common; a short amount stays beside its transaction.
+    const long = { ...transfer(0), totalValueOut: 1_070_236.58999809 };
+    await openHome(page, { transfers: [long, ...TRANSFERS.slice(1)] });
+    const rows = txList(page).locator('.latest-item');
+    const box = async (locator: Locator) => {
+      const found = await locator.boundingBox();
+      if (!found) throw new Error('not rendered');
+      return found;
+    };
+
+    const first = rows.first();
+    await expect(first.locator('.latest-amount')).toHaveText('1,070,236.58999809 DFCN');
+    const [hash, amount, info, card] = await Promise.all([
+      box(first.locator('.hash')), box(first.locator('.latest-amount')), box(first.locator('.latest-item-info')), box(txList(page)),
+    ]);
+    expect(hash.width).toBeGreaterThanOrEqual(40);
+    expect(amount.y).toBeGreaterThanOrEqual(info.y + info.height - 1);
+    expect(amount.x + amount.width).toBeLessThanOrEqual(card.x + card.width);
+    // "Block #…" stays on one line.
+    const block = await box(first.locator('.latest-item-secondary span').first());
+    expect(block.height).toBeLessThan(24);
+
+    const short = rows.nth(1);
+    await expect(short.locator('.latest-amount')).toHaveText('99.9 DFCN');
+    const [shortAmount, shortInfo] = await Promise.all([box(short.locator('.latest-amount')), box(short.locator('.latest-item-info'))]);
+    expect(shortAmount.y).toBeLessThan(shortInfo.y + shortInfo.height);
+  });
+}
 
 test('the blocks page names each block\'s producer, not the masternode it paid @smoke', async ({ page }) => {
   await page.clock.setFixedTime(new Date(NOW * 1000));
@@ -165,10 +266,11 @@ const measure = (rows: Locator) => rows.evaluateAll((els) => els.map((el) => {
   return { left, top, bottom, height: bottom - top, line: getComputedStyle(el).borderBottomWidth };
 }));
 
-for (const width of [1121, 1280, 1920]) {
-  test(`side by side at ${width} px, the two latest lists are level from the header to the last row @smoke`, async ({ page }) => {
+for (const [width, view] of [[1121, 'Transfers'], [1280, 'Transfers'], [1280, 'All'], [1920, 'Transfers']] as const) {
+  test(`side by side at ${width} px, the two latest lists are level from the header to the last row, with ${view} @smoke`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openHome(page, { txs: [...TXS.slice(0, 8), DONATION, TXS[9]] });
+    await openHome(page, { txs: [...TXS.slice(0, 8), DONATION, TXS[9]], transfers: [...TRANSFERS.slice(0, 8), DONATION, TRANSFERS[9]] });
+    if (view === 'All') await viewButton(page, 'All').click();
     await page.evaluate(() => document.fonts.ready);
     const blockRows = blockList(page).locator('.latest-item-shell');
     const txRows = txList(page).locator('.latest-item');

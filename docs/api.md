@@ -167,6 +167,26 @@ least). One request reads at most 30 pages and stops asking for more after 45 se
 that needs more is answered in part with `truncated: true`, and the next request carries on
 from there. A failing exchange is asked again after the same pause, not once per request.
 
+### Transfers on the home page
+
+`GET /api/dashboard/overview` carries `transfers`: the ten latest transactions that move coins, newest first,
+however old. The home page lists them under "Transfers"; "All" lists `txs`, the ten latest transactions of any
+kind. Left out of `transfers`:
+
+- block rewards and stakes, also a stake whose staker is unknown;
+- the chain's own transactions without inputs or outputs, such as quorum commitments;
+- a transaction whose outputs are all worth nothing;
+- a masternode's provider transaction (version 3) that pays only the addresses it spent from: DeFCoN Core's
+  wallet pays its fee from one address and sends the change back there. One that also pays another address, as a
+  registration that creates its collateral there does, is listed;
+- a transaction stored without the script of its first output, because nothing then tells it from a stake.
+
+An ordinary transaction to its sender's own address is listed. The amount shown is the whole output of the
+transaction, change included: the change often goes to a new address, so the chain does not show which part
+went to someone else. Before 2026-12 the list held other transactions too, and only from the latest 200 that
+were not block rewards. The server reads it from a partial index of the transactions (`transfer_candidates`),
+which MongoDB builds when the server first starts with this version.
+
 ### Outputs of several addresses
 
 A multisig output can belong to several addresses. The chain held none when this was written (2026-12-15), but

@@ -8,12 +8,18 @@ const held = vi.hoisted(() => {
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  /** A database query that answers `result()` when awaited, whatever is chained on it. */
+  /** A database query that answers `result()` when awaited or read through a cursor, whatever is chained on it. */
   const query = (result: () => Promise<unknown>) => {
     const chain: Record<string, unknown> = {};
     for (const name of ['sort', 'limit', 'select', 'lean']) chain[name] = () => chain;
     chain.then = (onFulfilled?: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) =>
       result().then(onFulfilled, onRejected);
+    chain.cursor = () => ({
+      async *[Symbol.asyncIterator]() {
+        yield* (await result()) as unknown[];
+      },
+      close: async () => {},
+    });
     return chain;
   };
   return { release: () => release(), released, query };
@@ -23,7 +29,10 @@ const held = vi.hoisted(() => {
 vi.mock('../src/models/Block', () => ({
   Block: { find: () => held.query(() => held.released.then(() => [{ height: 9, hash: 'b'.repeat(64), txids: [] }])) },
 }));
-vi.mock('../src/models/Transaction', () => ({ Transaction: { find: () => held.query(async () => []) } }));
+vi.mock('../src/models/Transaction', () => ({
+  Transaction: { find: () => held.query(async () => []) },
+  transferCandidateFilter: () => ({}),
+}));
 vi.mock('../src/models/SyncState', () => ({
   SyncState: { findOne: () => held.query(async () => ({ key: 'main', lastSyncedHeight: 9, isRunning: false })) },
 }));

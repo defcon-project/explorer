@@ -613,20 +613,6 @@
   gap: 10px;
 }
 
-.latest-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.latest-toggle input {
-  accent-color: var(--accent);
-}
-
 .latest-kind {
   flex-shrink: 0;
 }
@@ -729,6 +715,21 @@
   .latest-item-value {
     min-width: 0;
     flex-shrink: 0;
+  }
+
+  /* A long amount (a transfer of millions, to the satoshi) takes its own line under the
+     transaction instead of squeezing out its id; a short one stays beside it. */
+  .latest-item {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .latest-item-info {
+    min-width: 8rem;
+  }
+
+  .latest-item-value {
+    margin-left: auto;
   }
 
   .latest-item-expand {

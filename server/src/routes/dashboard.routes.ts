@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Block } from '../models/Block';
 import { SyncState } from '../models/SyncState';
-import { Transaction } from '../models/Transaction';
+import { Transaction, transferCandidateFilter } from '../models/Transaction';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
 import { getChainEpoch } from '../services/chainEpoch.service';
@@ -9,7 +9,7 @@ import { getChainTip } from '../services/chainTip.service';
 import { rpcService } from '../services/rpc.service';
 import { getStatsData } from '../services/stats.service';
 import { withBlockProducers } from '../services/blockRoles.service';
-import { stakerOf, type RoleTx } from '../utils/blockRoles';
+import { isTransfer, type TransferTx } from '../utils/transfers';
 import { normalizeBlockAmounts, normalizeTransactionAmounts } from '../utils/amounts';
 import { sendInternalError } from '../utils/validation';
 import { mapPublicSyncError } from '../utils/publicSyncError';
@@ -20,9 +20,9 @@ const router = Router();
 // The two lists on the home page show the same number of rows.
 const BLOCKS_LIMIT = 10;
 const TXS_LIMIT = 10;
-// "Hide rewards" lists the latest transactions that are neither a block reward nor a stake, found
-// among this many latest non-coinbase transactions.
-const TRANSFER_SCAN = 200;
+// The "Transfers" list is read from the transfers index in batches of this many. Nearly every entry
+// there is a transfer, so the first batch normally holds the whole list.
+const TRANSFER_BATCH = 20;
 const TTL_MS = Math.max(15_000, Math.min(30_000, config.cache.ttlSeconds * 2000));
 const STALE_MAX_MS = Math.max(TTL_MS * 4, 120_000);
 
@@ -49,6 +49,8 @@ const TX_LIST_PROJECTION = {
   feeSat: 1,
   isCoinbase: 1,
   size: 1,
+  // Version 3 marks the special transactions, among them a masternode's provider transactions.
+  version: 1,
   // What the client needs to tell a stake from a transfer (classifyTransaction).
   'vin.address': 1,
   'vout.valueSat': 1,
@@ -56,8 +58,8 @@ const TX_LIST_PROJECTION = {
   'vout.scriptPubKey.addresses': { $slice: 1 },
 };
 
-// What stakerOf needs, so that stakes can be left out of the transfers list.
-const TRANSFER_SCAN_PROJECTION = {
+// What isTransfer needs, so that only transfers are listed.
+const TRANSFER_PROJECTION = {
   ...TX_LIST_PROJECTION,
   'vout.scriptPubKey.hex': 1,
   'vout.scriptPubKey.addresses': 1,
@@ -93,7 +95,7 @@ type DashboardPayload = {
     };
     blocks: Array<Record<string, unknown>>;
     txs: Array<Record<string, unknown>>;
-    /** The latest transactions that are neither a block reward nor a stake (for "Hide rewards"). */
+    /** The latest transactions that move coins, however old (the home page's "Transfers"). */
     transfers: Array<Record<string, unknown>>;
   };
 };
@@ -112,8 +114,35 @@ function usableSnapshot(): Snapshot | null {
   return cached && cached.epoch === getChainEpoch() && Date.now() - cached.atMs < STALE_MAX_MS ? cached : null;
 }
 
+type ListedTx = Record<string, unknown> & TransferTx & { blockheight: number };
+
+/**
+ * The latest transactions that move coins (isTransfer), newest first and however old. They are read
+ * from the transfers index, which leaves out the block rewards, stakes and protocol transactions in
+ * between; what it still holds, such as a masternode's provider transaction, is sorted out here.
+ */
+async function latestTransfers(): Promise<ListedTx[]> {
+  const found: ListedTx[] = [];
+  const cursor = Transaction.find(transferCandidateFilter())
+    .sort({ blockheight: -1, _id: -1 })
+    .select(TRANSFER_PROJECTION)
+    .lean<ListedTx>()
+    .cursor({ batchSize: TRANSFER_BATCH });
+  try {
+    for await (const tx of cursor) {
+      if (!isTransfer(tx)) continue;
+      found.push(tx);
+      if (found.length >= TXS_LIMIT) break;
+    }
+  } finally {
+    // Leaving the loop early does not close a Mongoose cursor.
+    await cursor.close().catch(() => undefined);
+  }
+  return found;
+}
+
 async function buildDashboardPayload(): Promise<DashboardPayload> {
-  const [stats, tip, blocks, txs, transferCandidates, syncState, daemonHeightResult] = await Promise.all([
+  const [stats, tip, blocks, txs, latestTransferTxs, syncState, daemonHeightResult] = await Promise.all([
     getStatsData(),
     getChainTip(),
     Block.find()
@@ -123,11 +152,7 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
       .lean<Array<Record<string, unknown> & { height: number; txids?: unknown }>>()
       .then(withBlockProducers),
     Transaction.find().sort({ blockheight: -1, _id: -1 }).limit(TXS_LIMIT).select(TX_LIST_PROJECTION).lean(),
-    Transaction.find({ isCoinbase: false })
-      .sort({ blockheight: -1, _id: -1 })
-      .limit(TRANSFER_SCAN)
-      .select(TRANSFER_SCAN_PROJECTION)
-      .lean<Array<Record<string, unknown> & RoleTx & { blockheight: number }>>(),
+    latestTransfers(),
     SyncState.findOne({ key: 'main' }).lean(),
     rpcService.getBlockCount().catch(() => null),
   ]);
@@ -139,10 +164,7 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
   const normalizeTx = (tx: Record<string, unknown> & { blockheight: number }) =>
     withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), bestHeight);
   const normalizedTxs = txs.map(normalizeTx);
-  const transfers = transferCandidates
-    .filter((tx) => stakerOf(tx) == null)
-    .slice(0, TXS_LIMIT)
-    .map(normalizeTx);
+  const transfers = latestTransferTxs.map(normalizeTx);
 
   const daemonHeight = typeof daemonHeightResult === 'number' ? daemonHeightResult : -1;
   const lastSyncedHeight = syncState?.lastSyncedHeight ?? -1;

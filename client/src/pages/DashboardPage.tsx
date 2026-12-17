@@ -24,7 +24,8 @@ import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useNearViewport } from '../hooks/useNearViewport';
 import type { DashboardBlockView, DashboardOverviewView, DashboardTxView, TxListItemView, TxView } from '../types/api';
-import { classifyTransaction } from '../components/flow/flowModel';
+import { classifyTransaction, isTransferTx } from '../components/flow/flowModel';
+import FilterChips, { type FilterChipOption } from '../components/ui/FilterChips';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
 import MyMasternodesBand from '../components/dashboard/MyMasternodesBand';
 import StatePanel from '../components/ui/StatePanel';
@@ -46,21 +47,31 @@ const EMPTY_FLOW: FlowPointInput[] = [];
 // Recharts loads only with this chart, and the chart only when the visitor comes near its card:
 // on a phone the card starts about two screens down, and many visits never get there.
 const LiveFlowChart = lazy(() => import('../components/dashboard/LiveFlowChart'));
-// The visitor's "Hide rewards" choice, kept in this browser only.
-const HIDE_REWARDS_KEY = 'deftrack.hideRewards';
+// What the "Latest Transactions" card lists: only transactions that move coins (the default), or all.
+type LatestTxView = 'transfers' | 'all';
+const LATEST_TX_VIEW_OPTIONS: FilterChipOption<LatestTxView>[] = [
+  { value: 'transfers', label: 'Transfers' },
+  { value: 'all', label: 'All' },
+];
+// The visitor's choice, kept in this browser only. The default needs no entry.
+const LATEST_TX_VIEW_KEY = 'deftrack.latestTxView';
+// The earlier "Hide rewards" choice. Its "on" is the new default and its "off" is not carried over,
+// so it is only removed.
+const OLD_HIDE_REWARDS_KEY = 'deftrack.hideRewards';
 
-function readHideRewards(): boolean {
+function readLatestTxView(): LatestTxView {
   try {
-    return window.localStorage.getItem(HIDE_REWARDS_KEY) === '1';
+    window.localStorage.removeItem(OLD_HIDE_REWARDS_KEY);
+    return window.localStorage.getItem(LATEST_TX_VIEW_KEY) === 'all' ? 'all' : 'transfers';
   } catch {
-    return false;
+    return 'transfers';
   }
 }
 
-function writeHideRewards(hide: boolean): void {
+function writeLatestTxView(view: LatestTxView): void {
   try {
-    if (hide) window.localStorage.setItem(HIDE_REWARDS_KEY, '1');
-    else window.localStorage.removeItem(HIDE_REWARDS_KEY);
+    if (view === 'all') window.localStorage.setItem(LATEST_TX_VIEW_KEY, 'all');
+    else window.localStorage.removeItem(LATEST_TX_VIEW_KEY);
   } catch {
     // Storage unavailable (private window, blocked site data): the choice lasts for this page only.
   }
@@ -72,9 +83,9 @@ function classifyListedTx(tx: DashboardTxView) {
   return classifyTransaction(tx as unknown as TxView);
 }
 
-function isRewardTx(tx: DashboardTxView): boolean {
-  const { kind } = classifyListedTx(tx);
-  return kind === 'reward' || kind === 'stake';
+function isListedTransfer(tx: DashboardTxView): boolean {
+  // The overview carries every field the rule reads, as for classifyListedTx.
+  return isTransferTx(tx as unknown as TxView);
 }
 
 /** "Staked by D…", "Mined by D…" or "Producer unknown", from the producer the server read from the chain. */
@@ -349,7 +360,7 @@ function LatestBlockRow({ block, stakeRewardPerBlock, isExpanded, onToggle, pric
 
 export default function DashboardPage() {
   const [expandedBlockHeight, setExpandedBlockHeight] = useState<number | null>(null);
-  const [hideRewards, setHideRewards] = useState(readHideRewards);
+  const [txView, setTxView] = useState(readLatestTxView);
   // The "My masternodes" band, and its request for the masternode list, exist only while something is starred.
   const { favorites, persistent: favoritesPersistent } = useFavoriteMasternodes();
   const overviewQuery = useQuery({
@@ -396,15 +407,16 @@ export default function DashboardPage() {
   const stats = overview?.stats;
   const blocks = overview?.blocks ?? EMPTY_BLOCKS;
   const txs = overview?.txs ?? EMPTY_TXS;
-  // With rewards hidden, the server's own list of other transactions; an older server sends none, so
-  // its latest transactions are filtered here. Never more rows than the block list shows.
+  // "Transfers" is the server's list of the latest transactions that move coins, however old. An
+  // older server sends none, or one that also holds protocol and masternode transactions, so the
+  // same rule sorts it here too. Never more rows than the block list shows.
   const listedTxs = useMemo(() => {
-    const source = hideRewards ? (overview?.transfers ?? txs.filter((tx) => !isRewardTx(tx))) : txs;
+    const source = txView === 'transfers' ? (overview?.transfers ?? txs).filter(isListedTransfer) : txs;
     return blocks.length > 0 ? source.slice(0, blocks.length) : source;
-  }, [hideRewards, overview?.transfers, txs, blocks.length]);
-  const toggleHideRewards = (hide: boolean) => {
-    setHideRewards(hide);
-    writeHideRewards(hide);
+  }, [txView, overview?.transfers, txs, blocks.length]);
+  const changeTxView = (view: LatestTxView) => {
+    setTxView(view);
+    writeLatestTxView(view);
   };
 
   // The three figures of the 24-hour card cover the same 24 hours, to the second; the hourly list does
@@ -570,14 +582,7 @@ export default function DashboardPage() {
               <HiOutlineBanknotes /> Latest Transactions
             </h2>
             <div className="latest-header-actions">
-              <label className="latest-toggle">
-                <input
-                  type="checkbox"
-                  checked={hideRewards}
-                  onChange={(event) => toggleHideRewards(event.target.checked)}
-                />
-                Hide rewards
-              </label>
+              <FilterChips label="Transactions to show" options={LATEST_TX_VIEW_OPTIONS} value={txView} onChange={changeTxView} />
               <Link to="/txs" className="btn btn-sm btn-secondary">
                 View all <HiOutlineArrowRight />
               </Link>
@@ -590,7 +595,7 @@ export default function DashboardPage() {
               <Unavailable text="Transactions are not available right now." onRetry={retryOverview} />
             ) : listedTxs.length === 0 ? (
               <div className="latest-placeholder">
-                {hideRewards && txs.length > 0 ? 'No recent transactions other than rewards.' : 'No transactions available yet.'}
+                {txView === 'transfers' && txs.length > 0 ? 'No transfers found yet.' : 'No transactions available yet.'}
               </div>
             ) : (
               listedTxs.map((tx) => {

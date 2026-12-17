@@ -180,6 +180,8 @@ export type DashboardTxView = Pick<
   TxListItemView,
   'txid' | 'blockheight' | 'blocktime' | 'confirmations' | 'totalValueOut' | 'isCoinbase' | 'isDonation' | 'donationAmount'
 > & {
+  /** 3 for the special transactions, a masternode's provider transactions among them; absent from older servers. */
+  version?: number;
   /** What tells a stake from a transfer: the inputs' addresses, the outputs' values, types and first address. */
   vin?: Array<{ address?: string }>;
   vout?: Array<{ value?: number; scriptPubKey?: { type?: string; addresses?: string[] } }>;
@@ -215,7 +217,7 @@ export interface DashboardOverviewView {
   sync: Pick<SyncStatusView, 'isRunning' | 'lastSyncedHeight' | 'daemonHeight' | 'blocksRemaining' | 'progress' | 'error'>;
   blocks: DashboardBlockView[];
   txs: DashboardTxView[];
-  /** The latest transactions that are neither a block reward nor a stake; absent from older servers. */
+  /** The latest transactions that move coins, however old; absent from older servers, and wider from some. */
   transfers?: DashboardTxView[];
 }
 

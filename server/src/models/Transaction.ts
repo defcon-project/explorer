@@ -108,4 +108,23 @@ transactionSchema.index({ involvedAddresses: 1, blockheight: -1, _id: -1 });
 // Coinbase + address lookup for v1 address rewards aggregation
 transactionSchema.index({ isCoinbase: 1, 'vout.scriptPubKey.addresses': 1 });
 
+/**
+ * The transactions among which the home page looks for the latest transfers: not a block reward,
+ * and a first output with a script. A coinstake's first output, the stake marker, has an empty
+ * script; the chain's own transactions without outputs (quorum commitments) have no first output.
+ * An output stored without its script is left out too, because nothing then tells it from a stake.
+ * The route sorts out the rest (utils/transfers.ts). A fresh object each time, because a query may
+ * change the filter it is given.
+ */
+export function transferCandidateFilter() {
+  return { isCoinbase: false, 'vout.0.scriptPubKey.hex': { $gt: '' } };
+}
+
+// Holds only those candidates, newest first: almost every entry is a transfer, so the latest ones
+// are found without reading the stakes and protocol transactions between them, however old they are.
+transactionSchema.index(
+  { blockheight: -1, _id: -1 },
+  { name: 'transfer_candidates', partialFilterExpression: transferCandidateFilter() }
+);
+
 export const Transaction = mongoose.model<TransactionDocument>('Transaction', transactionSchema);

@@ -259,6 +259,36 @@ export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassi
   return unplaced;
 }
 
+/** Version 3 marks DeFCoN's special transactions, a masternode's provider transactions among them. */
+const SPECIAL_TX_VERSION = 3;
+
+/**
+ * Whether a transaction moves coins from someone to someone: what the home page lists under
+ * "Transfers". The server chooses that list by the same rule (server/src/utils/transfers.ts); this
+ * one also sorts the lists of an older server, which held other transactions too.
+ *
+ * Not a transfer: a block reward, a stake, a transaction without inputs or without an output worth
+ * something, and a provider transaction (version 3) that pays only the addresses it spent from:
+ * DeFCoN Core's wallet sends such a transaction's change back to the address that paid its fee.
+ */
+export function isTransferTx(tx: TxView): boolean {
+  if (classifyTransaction(tx).kind !== 'transfer') return false;
+  const vin = getVinList(tx);
+  const vout = getVoutList(tx);
+  if (vin.length === 0) return false;
+  if (!vout.some((output) => (getSats(output) ?? ZERO) > ZERO)) return false;
+  if (tx.version !== SPECIAL_TX_VERSION) return true;
+
+  const inputs = new Set(vin.map((input) => input.address).filter((address): address is string => typeof address === 'string' && address !== ''));
+  // An output of unknown value counts as worth something, one without an address as paying someone else.
+  const paysOnlyItsInputs = vout.every((output) => {
+    if (getSats(output) === ZERO) return true;
+    const addresses = getVoutAddresses(output);
+    return addresses.length > 0 && addresses.every((address) => inputs.has(address));
+  });
+  return !paysOnlyItsInputs;
+}
+
 /** Which way an address's balance went; "flat" also when that is not known. */
 export function netDirection(netSat: bigint | null): 'positive' | 'negative' | 'flat' {
   if (netSat == null || netSat === ZERO) return 'flat';

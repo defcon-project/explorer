@@ -65,7 +65,7 @@ Also set these in production:
   - `CACHE_TTL_SECONDS`, `MN_POLL_INTERVAL_MS`
 - Node inventory and node feeds:
   - `NODE_INVENTORY_POLL_INTERVAL_MS`
-  - `NODE_INVENTORY_MIN_VERSION` (default `23.0.0`)
+  - `NODE_INVENTORY_MIN_VERSION` (default `23.1.1`, the first release that follows the v23.1 rules activated at block 191 232)
   - `NODE_INVENTORY_REQUEST_TIMEOUT_MS`, `NODE_INVENTORY_FAILURE_BACKOFF_MS`, `NODE_INVENTORY_STALE_MAX_AGE_MS`
   - `DNS_SEEDER_API_URL` (no default; unset disables the DNS-seeder feed)
   - `PRE_RELEASE_NODES_API_URL` (no default; unset disables the test-node feed)

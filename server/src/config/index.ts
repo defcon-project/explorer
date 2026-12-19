@@ -316,10 +316,12 @@ export function loadConfig(env: Environment = process.env) {
         issues,
         { min: 60000 }
       ),
+      // Core v23.1.1 activates the v23.1 rules at block 191 232. An older node leaves the chain there
+      // (v23.0.0) or already did at the first activation height 187 200 (v23.1.0).
       minimumRecommendedVersion: parseTrimmedEnv(
         env,
         'NODE_INVENTORY_MIN_VERSION',
-        '23.0.0'
+        '23.1.1'
       ),
       // Empty string = feed disabled.
       dnsSeederApiUrl,

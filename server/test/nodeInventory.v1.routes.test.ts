@@ -88,6 +88,38 @@ describe('node inventory version sample', () => {
     });
   });
 
+  it('marks nodes below v23.1.1 as deprecated, in the version sample and in the node list', async () => {
+    const now = new Date();
+    const row = (host: number, walletVersion: string) => ({
+      nodeKey: `198.51.100.${host}:8192`, ip: `198.51.100.${host}`, port: 8192, sources: ['direct_peer'], labels: [],
+      walletVersion, protocolVersion: 70243, blockHeight: 190_000, bestBlockHash: null, connections: null,
+      syncProgress: null, nodeStatus: null, chainStatus: 'main_chain', blocksDelta: 0,
+      masternodeProTxHash: null, masternodeStatus: null,
+      firstSeenAt: now, lastSeenAt: now, lastObservedAt: now, lastVersionObservedAt: now,
+    });
+    const rows = [row(1, '23.1.1'), row(2, '23.2.0'), row(3, '23.1.0'), row(4, '23.0.0')];
+    const lean = jest.fn().mockResolvedValue(rows);
+    const sort = jest.fn().mockReturnValue({ lean });
+    jest.spyOn(NodeInventory, 'find').mockReturnValue({ sort } as never);
+    const deprecatedVersions = (entries: Array<{ isDeprecated: boolean; version?: string; walletVersion?: string }>) =>
+      entries.filter((entry) => entry.isDeprecated).map((entry) => entry.version ?? entry.walletVersion).sort();
+
+    const sample = await request(app).get('/api/v1/node-inventory/versions?hours=24');
+    expect(sample.status).toBe(200);
+    expect(networkVersionSampleApiResponseSchema.safeParse(sample.body).success).toBe(true);
+    expect(sample.body.data.requiredVersion).toBe('23.1.1');
+    expect(sample.body.data.summary).toMatchObject({ identified: 4, recommended: 2, deprecated: 2 });
+    expect(deprecatedVersions(sample.body.data.versions)).toEqual(['23.0.0', '23.1.0']);
+    expect(deprecatedVersions(sample.body.data.nodes)).toEqual(['23.0.0', '23.1.0']);
+
+    const list = await request(app).get('/api/v1/node-inventory');
+    expect(list.status).toBe(200);
+    expect(nodeInventoryApiResponseSchema.safeParse(list.body).success).toBe(true);
+    expect(list.body.data.requiredVersion).toBe('23.1.1');
+    expect(list.body.data.summary).toMatchObject({ knownVersion: 4, recommended: 2, deprecated: 2 });
+    expect(deprecatedVersions(list.body.data.nodes)).toEqual(['23.0.0', '23.1.0']);
+  });
+
   it('lists a masternode that no source has seen with an unknown last-seen time', async () => {
     const now = new Date();
     const row = {

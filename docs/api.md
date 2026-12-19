@@ -305,11 +305,12 @@ RPC when available, serve the last good snapshot on upstream failure while it is
 unset.
 
 `nodeInventory.service` collects all sources every `NODE_INVENTORY_POLL_INTERVAL_MS` and stores the result in
-MongoDB. The node-inventory endpoints mark nodes below `NODE_INVENTORY_MIN_VERSION` (default `23.0.0`) as
-deprecated. In each node row, `lastObservedAt` is when the scanner last found the node in any source, and
-`lastSeenAt` is the newest time its sources give for the node (a feed row without its own time counts the poll
-time). A masternode the daemon lists without a contact time adds no time, so a node known only from that list
-has `lastSeenAt: null`: listed, not seen.
+MongoDB. The node-inventory endpoints mark nodes below `NODE_INVENTORY_MIN_VERSION` (default `23.1.1`) as
+deprecated: Core v23.1.1 activates the v23.1 rules at block 191 232, where a v23.0.0 node leaves the chain, and a
+v23.1.0 node already left it at the first activation height 187 200. In each node row, `lastObservedAt` is when
+the scanner last found the node in any source, and `lastSeenAt` is the newest time its sources give for the node
+(a feed row without its own time counts the poll time). A masternode the daemon lists without a contact time adds
+no time, so a node known only from that list has `lastSeenAt: null`: listed, not seen.
 
 The public Network page uses `GET /api/v1/node-inventory/active-versions`:
 

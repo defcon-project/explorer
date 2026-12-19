@@ -12,9 +12,15 @@ describe('server configuration', () => {
     expect(parsed.rpc.port).toBe(8193);
     expect(parsed.nodeInventory.requestTimeoutMs).toBe(6000);
     expect(parsed.nodeInventory.failureBackoffMs).toBe(30000);
-    expect(parsed.nodeInventory.minimumRecommendedVersion).toBe('23.0.0');
+    // Core v23.1.1 activates the v23.1 rules at block 191 232: a v23.0.0 node stops following the
+    // chain there, and a v23.1.0 node already did at the earlier height 187 200.
+    expect(parsed.nodeInventory.minimumRecommendedVersion).toBe('23.1.1');
     expect(parsed.migration.extraHotWalletAddresses).toEqual([]);
     expect(parsed.publicSiteUrl).toBe('https://deftrack.xyz');
+  });
+
+  it('keeps a minimum node version that the environment sets', () => {
+    expect(loadConfig({ NODE_INVENTORY_MIN_VERSION: ' 23.2.0 ' }).nodeInventory.minimumRecommendedVersion).toBe('23.2.0');
   });
 
   it('leaves the external node feeds disabled unless their URLs are configured', () => {

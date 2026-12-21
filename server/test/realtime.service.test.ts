@@ -93,4 +93,22 @@ describe('RealtimeService events', () => {
       });
     }
   });
+
+  it('tells every open page which followed transaction changed', () => {
+    const service = new RealtimeService();
+    const sockets = [createSocket('203.0.113.10'), createSocket('203.0.113.11')];
+    for (const socket of sockets) attach(service, socket);
+    for (const socket of sockets) socket.send.mockClear();
+
+    service.publishTxStatus({ txid: 'd'.repeat(64) });
+
+    for (const socket of sockets) {
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(socket.send.mock.calls[0][0] as string)).toMatchObject({
+        type: 'tx:status',
+        seq: expect.any(Number),
+        data: { txid: 'd'.repeat(64) },
+      });
+    }
+  });
 });

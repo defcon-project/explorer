@@ -252,11 +252,16 @@ export const openApiDocument: OpenApiDocument = {
       get: {
         tags: ['Transactions'],
         summary: 'Single transaction by txid',
+        description:
+          'A transaction in a block, or one that waits for a block: the latter comes with pending: true, without block fields, and with live (what the node last reported of it). See docs/api.md, "Transactions that wait for a block".',
         parameters: [{ $ref: '#/components/parameters/Txid' }],
         responses: {
           200: OpenApiResponses.ok,
           400: OpenApiResponses.badRequest,
-          404: OpenApiResponses.notFound,
+          404: {
+            ...OpenApiResponses.notFound,
+            description: 'In no block the explorer holds, and not known to wait. error.node: "not-known" (the node was asked and does not have it waiting) or "unavailable" (the node could not be asked, so it may wait).',
+          },
           500: OpenApiResponses.internalError,
         },
       },

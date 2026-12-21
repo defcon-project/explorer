@@ -120,6 +120,12 @@ export type BlockView = IBlock & {
 };
 
 export type TxView = ITransaction & {
+  /**
+   * True for a transaction that is in no block the explorer holds. The block fields are then
+   * absent (whatever the types say), the amounts are there as far as they are known, and `live`
+   * says what the explorer's node reports of it.
+   */
+  pending?: boolean;
   confirmations: number;
   totalValueIn: number;
   totalValueOut: number;

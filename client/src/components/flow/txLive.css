@@ -1,0 +1,106 @@
+/* The steps of a transaction on its way into the chain: four in a row, one under the other on a phone. */
+
+.tx-live {
+  margin-top: 1.25rem;
+}
+
+.tx-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.tx-step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.tx-step.done .tx-step-mark {
+  border-color: rgba(var(--success-rgb), 0.45);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tx-step.waiting .tx-step-mark {
+  border-color: rgba(var(--warning-rgb), 0.45);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.tx-step.stopped .tx-step-mark {
+  border-color: rgba(var(--warning-rgb), 0.45);
+  color: var(--warning);
+}
+
+.tx-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.tx-step-label {
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.tx-step-detail {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tx-step.later .tx-step-label,
+.tx-step.unknown .tx-step-label {
+  color: var(--text-muted);
+}
+
+.tx-live-note {
+  margin: 0.75rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.tx-live-note.warning {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid rgba(var(--warning-rgb), 0.45);
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .tx-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .tx-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+}

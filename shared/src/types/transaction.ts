@@ -1,3 +1,5 @@
+import type { TxLiveContract } from '../contracts/txLive';
+
 export interface IVin {
   txid?: string;
   vout?: number;
@@ -43,8 +45,24 @@ export interface ITransaction {
   confirmations: number;
   /** Transaction detail: the ChainLock state of its block, as on a block; absent when the server cannot say. */
   chainLocked?: boolean;
+  /** Transaction detail: what the explorer saw of it before it was in a block; absent when it did not look. */
+  live?: TxLiveContract;
   // Derived coin-denominated fields for API responses.
   totalValueIn?: number;
   totalValueOut?: number;
   fee?: number;
+}
+
+/**
+ * Transaction detail of a transaction the explorer's node knows, and that is not in a block the
+ * explorer holds: it comes without block fields, and `live.state` says where the node has it.
+ * The transaction itself is there once the node has given it; an input's amount and address only
+ * when the output it spends is in the explorer's database.
+ */
+export interface IPendingTransaction
+  extends Partial<Omit<ITransaction, 'txid' | 'blockhash' | 'blockheight' | 'blocktime' | 'confirmations' | 'chainLocked' | 'live'>> {
+  txid: string;
+  pending: true;
+  confirmations: 0;
+  live: TxLiveContract;
 }

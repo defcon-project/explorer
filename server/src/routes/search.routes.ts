@@ -5,7 +5,8 @@ import { Address } from '../models/Address';
 import { COIN } from '@defcon/shared';
 import { searchApiResponseSchema, type SearchApiResponse } from '@defcon/shared/dist/contracts';
 import { config } from '../config';
-import { withCachePolicy } from '../middleware/cachePolicy';
+import { skipCache, withCachePolicy } from '../middleware/cachePolicy';
+import { txWatchService } from '../services/txWatch.service';
 import { createChainCache } from '../utils/chainCache';
 import {
   firstValidationIssueMessage,
@@ -95,6 +96,15 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
     const q = HEX64_RE.test(typed) ? typed.toLowerCase() : typed;
     const payload = await searchCache.get(q, () => performSearch(q));
     if (payload) return res.json(payload);
+    if (HEX64_RE.test(q)) {
+      // It may be a transaction that waits for a block: the node is asked, with the other followed
+      // transactions. Neither answer is kept: a transaction just sent is there seconds later.
+      skipCache(res);
+      const live = await txWatchService.view(q);
+      if (live.known) {
+        return res.json(createSearchPayload({ type: 'transaction', matchedBy: 'txid', result: { txid: q } }));
+      }
+    }
     return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'No results found' } });
   } catch (error) {
     sendInternalError(res, 'Search failed', error);

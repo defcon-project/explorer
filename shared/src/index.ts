@@ -6,6 +6,7 @@ export { dnsSeederNodesApiResponseSchema } from './contracts/dnsSeeder';
 export { masternodeDetailApiResponseSchema, masternodeNodeEventsApiResponseSchema } from './contracts/masternodes';
 export type { DnsSeederNodeContract, DnsSeederNodesApiResponse } from './contracts/dnsSeeder';
 export type { ChainLockSummaryContract } from './contracts/chainLock';
+export type { TxLiveContract } from './contracts/txLive';
 export type {
   ActiveMasternodeVersionsContract,
   SearchApiResponse,

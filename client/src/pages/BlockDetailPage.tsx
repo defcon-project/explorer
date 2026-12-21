@@ -12,6 +12,7 @@ import { usePagedQuery } from '../hooks/usePagedQuery';
 import BlockRoleRows from '../components/BlockRoleRows';
 import { formatNumber, truncateHash, formatAge, formatDate, formatBytes, formatCoin } from '../utils/formatters';
 import { blockPath, txPath } from '../utils/routes';
+import ChainLockBadge from '../components/ui/ChainLockBadge';
 import CopyButton from '../components/ui/CopyButton';
 import StatePanel from '../components/ui/StatePanel';
 import Pager from '../components/ui/Pager';
@@ -101,9 +102,13 @@ function BlockDetailView({ hashOrHeight }: { hashOrHeight: string | undefined })
         <div className="card-header">
           <h2 className="card-title"><HiOutlineCube /> Block Details</h2>
           {block.replaced ? (
+            // What the server said of this block, its lock included, was said of the chain that held it.
             <span className="badge warning">Not in the current chain</span>
           ) : (
-            <span className="badge success">{block.confirmations} Confirmations</span>
+            <div className="chain-status">
+              <ChainLockBadge locked={block.chainLocked} />
+              <span className="badge success">{block.confirmations} Confirmations</span>
+            </div>
           )}
         </div>
         {block.replaced && (

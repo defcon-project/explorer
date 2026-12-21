@@ -74,3 +74,23 @@ describe('RealtimeService connection slots', () => {
     expect(internals.perIpCount.has(socket.remoteIp!)).toBe(false);
   });
 });
+
+describe('RealtimeService events', () => {
+  it('tells every open page about a new ChainLock', () => {
+    const service = new RealtimeService();
+    const sockets = [createSocket('203.0.113.10'), createSocket('203.0.113.11')];
+    for (const socket of sockets) attach(service, socket);
+    for (const socket of sockets) socket.send.mockClear();
+
+    service.publishChainLock({ height: 191_240, hash: 'c'.repeat(64) });
+
+    for (const socket of sockets) {
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(socket.send.mock.calls[0][0] as string)).toMatchObject({
+        type: 'chainlock:new',
+        seq: expect.any(Number),
+        data: { height: 191_240, hash: 'c'.repeat(64) },
+      });
+    }
+  });
+});

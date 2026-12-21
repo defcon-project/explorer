@@ -61,6 +61,22 @@ export function applyCachePolicyHeaders(
   res.setHeader('Cloudflare-CDN-Cache-Control', sharedPolicy);
 }
 
+/**
+ * An answer that shows a block as not ChainLocked yet is out of date within seconds, and the page
+ * asks again as soon as the lock arrives. No browser or CDN may repeat such an answer, so it leaves
+ * with the `no-store` headers in place of the route's own.
+ */
+export function skipCacheWhileAwaitingChainLock(
+  res: { setHeader: (name: string, value: string) => void },
+  rows: ReadonlyArray<{ chainLocked?: boolean }>
+): void {
+  if (!rows.some((row) => row.chainLocked === false)) return;
+  applyCachePolicyHeaders(res, 'no-store');
+  // The route's own policy has already set these two, and a CDN reads them before Cache-Control.
+  res.setHeader('CDN-Cache-Control', 'no-store');
+  res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+}
+
 export function withCachePolicy(profile: CachePolicyProfile): RequestHandler {
   return (_req, res, next) => {
     applyCachePolicyHeaders(res, profile);

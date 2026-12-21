@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   HiOutlineGlobeAlt,
+  HiOutlineLockClosed,
   HiOutlineSignal,
   HiOutlineServerStack,
 } from 'react-icons/hi2';
@@ -10,8 +11,37 @@ import { fetchNetworkInfo, fetchActiveMasternodeVersions } from '../services/api
 import type { ActiveMasternodeVersionsView, NetworkView } from '../types/api';
 import { formatNumber, formatAge } from '../utils/formatters';
 import { usePageVisibility } from '../hooks/usePageVisibility';
+import { blockPath } from '../utils/routes';
 import './PageStyles.css';
 import './NetworkPage.css';
+
+/**
+ * The "Last ChainLock" tile: the newest block the node holds a ChainLock for and how far the chain
+ * has grown past it, or why there is no block to name. Without a current answer it says "Unknown":
+ * an older answer is not shown as the present state.
+ */
+function chainLockTile(
+  chainLock: NetworkView['chainLock'],
+  current: boolean,
+): { value: ReactNode; note: string | null } {
+  if (!current || !chainLock) {
+    return { value: <span className="text-muted">Unknown</span>, note: 'No current reading from the node' };
+  }
+  if (!chainLock.enabled) return { value: 'Switched off', note: 'The node is not enforcing ChainLocks' };
+  if (chainLock.height == null) return { value: 'None yet', note: 'The node has not seen a ChainLock' };
+  const behind = chainLock.blocksBehind;
+  return {
+    value: <Link to={blockPath(chainLock.height)}>#{formatNumber(chainLock.height)}</Link>,
+    note:
+      behind == null
+        ? null
+        : behind === 0
+          ? 'The newest block is locked'
+          : behind === 1
+            ? '1 block above it is not locked yet'
+            : `${formatNumber(behind)} blocks above it are not locked yet`,
+  };
+}
 
 interface VersionDatum {
   name: string;
@@ -211,6 +241,8 @@ export default function NetworkPage() {
     () => peers.filter((peer) => isOlderPeerVersion(peer.subver, versionSample?.requiredVersion)).length,
     [peers, versionSample?.requiredVersion],
   );
+  // After a failed refresh the page keeps the last answer; its lock is no longer a current one.
+  const lastChainLock = chainLockTile(network?.chainLock, !networkQuery.isError);
 
   return (
     <div className="fade-in">
@@ -227,7 +259,7 @@ export default function NetworkPage() {
         </div>
       )}
 
-      <div className="grid-stats" style={{ marginBottom: '1.5rem' }}>
+      <div className="grid-stats network-stats" style={{ marginBottom: '1.5rem' }}>
         <div className="stat-card">
           <div className="stat-label"><HiOutlineSignal /> Connected Peers</div>
           <div className="stat-value">{loading ? '...' : network?.connections || 0}</div>
@@ -247,6 +279,11 @@ export default function NetworkPage() {
         <div className="stat-card">
           <div className="stat-label">IPv6 Peers</div>
           <div className="stat-value">{loading ? '...' : ipv6Count}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label"><HiOutlineLockClosed /> Last ChainLock</div>
+          <div className="stat-value">{loading ? '...' : lastChainLock.value}</div>
+          {!loading && lastChainLock.note && <div className="stat-meta">{lastChainLock.note}</div>}
         </div>
       </div>
 

@@ -231,12 +231,38 @@ removes the old blocks and reads the new ones:
 - A CDN or a browser may repeat an earlier answer for as long as the answer's `Cache-Control` headers allow:
   for these endpoints at most 20 seconds, and up to 20 more while it asks for a new one.
 
+### ChainLocks
+
+A ChainLock is the masternode quorum's signature on a block. The node never replaces that block or one below
+it, so they are final. The explorer says so in `chainLocked`:
+
+- `true`: a ChainLock covers the block. `false`: the block is above the newest ChainLock. Left out: the server
+  cannot say. A missing field does not mean `false`.
+- It is on each block of `GET /api/blocks`, `GET /api/blocks/latest`, `GET /api/block/{hashOrHeight}` and of
+  `blocks` in `GET /api/dashboard/overview`, and on `GET /api/tx/{txid}`, where it is the state of the block
+  that holds the transaction. Transaction lists, `/api/v1` and the AI endpoints do not carry it.
+- `GET /api/network` carries `chainLock`: `enabled` (whether the node enforces ChainLocks), the `height` and
+  `hash` of the newest locked block (`null` while there is none) and `blocksBehind`, the number of blocks the
+  node's chain has above it. `chainLock` is `null` when the server has no current reading.
+
+The server reads the newest lock from the node every 5 seconds (`getblockchaininfo`, DeFCoN Core v23.1.1 or
+later); no request asks the node. `chainLocked` is left out when the last reading that worked is older than 15
+seconds, when ChainLocks are switched off, when the node has no lock yet, and when the explorer's database does
+not hold the locked block: it is still catching up, or it is on blocks the node has replaced.
+
+An answer with a `chainLocked: false` in it is sent with `Cache-Control: no-store`, so that the next request
+sees the lock as soon as it is there. The realtime connection announces each new lock (`chainlock:new`).
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`
 - behind a TLS proxy: `wss://<your-domain>/ws`
 
-Server events: `hello`, `sync:status`, `block:new`, `tx:new`, `pong`, `error`. Client event: `ping`.
+Server events: `hello`, `sync:status`, `block:new`, `tx:new`, `chainlock:new`, `pong`, `error`. Client event:
+`ping`.
+
+`chainlock:new` carries the `height` and `hash` of the newest ChainLocked block the explorer holds. A page asks
+again for what an earlier answer gave as `chainLocked: false`.
 
 When `CORS_ORIGINS` is set, it also decides which `Origin` values may open `/ws`.
 

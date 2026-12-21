@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
-import { withCachePolicy } from '../middleware/cachePolicy';
+import { withTxChainLock } from '../services/chainLock.service';
+import { skipCacheWhileAwaitingChainLock, withCachePolicy } from '../middleware/cachePolicy';
 import { createChainCache } from '../utils/chainCache';
 import { normalizeTransactionAmounts } from '../utils/amounts';
 import {
@@ -40,12 +41,14 @@ const totalTxCountCache = createChainCache<'total', number>({ ttlMs: 15_000, max
 
 /**
  * The answer for a cached transaction: a copy, with the confirmations counted from the current
- * tip. If the tip cannot be read, the height the transaction was cached with stands in, so a
- * database outage still gets the last known answer.
+ * tip and the ChainLock state of its block at this moment. If the tip cannot be read, the height
+ * the transaction was cached with stands in, so a database outage still gets the last known answer.
  */
-async function txDetailPayload(entry: TxDetailEntry): Promise<{ success: true; data: TxDetail }> {
+async function txDetailPayload(
+  entry: TxDetailEntry
+): Promise<{ success: true; data: TxDetail & { chainLocked?: boolean } }> {
   const bestHeight = await getChainTip().then((tip) => tip.height, () => entry.bestHeight);
-  return { success: true, data: withTxConfirmations({ ...entry.tx }, bestHeight) };
+  return { success: true, data: withTxConfirmations(withTxChainLock(entry.tx), bestHeight) };
 }
 
 function getTotalTxCount(): Promise<number> {
@@ -232,7 +235,9 @@ router.get('/:txid', withCachePolicy('short'), async (req: Request, res: Respons
         .status(404)
         .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found' } });
     }
-    return res.json(await txDetailPayload(entry));
+    const payload = await txDetailPayload(entry);
+    skipCacheWhileAwaitingChainLock(res, [payload.data]);
+    return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch transaction', error);
   }

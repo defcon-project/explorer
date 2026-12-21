@@ -6,6 +6,7 @@ import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
 import { getChainEpoch } from '../services/chainEpoch.service';
 import { getChainTip } from '../services/chainTip.service';
+import { withChainLock } from '../services/chainLock.service';
 import { rpcService } from '../services/rpc.service';
 import { getStatsData } from '../services/stats.service';
 import { withBlockProducers } from '../services/blockRoles.service';
@@ -120,12 +121,14 @@ type AgedDashboardPayload = DashboardPayload & {
 /**
  * A copy of the overview with its age in whole seconds by the server's clock (a visitor's clock may
  * be off, so the answer gives no time of day), and `stale: true` when it is the fallback for a
- * failed rebuild. Without a known build time there is no age.
+ * failed rebuild. Without a known build time there is no age. Each block carries its ChainLock
+ * state of this moment: the kept overview has none, because a lock arrives seconds after its block.
  */
 function withAge(payload: DashboardPayload, stale = false): AgedDashboardPayload {
   const at = builtAt.get(payload);
   const age = at == null ? {} : { ageSeconds: Math.max(0, Math.floor((Date.now() - at) / 1000)) };
-  return { ...payload, data: { ...payload.data, ...age, ...(stale ? { stale: true as const } : {}) } };
+  const blocks = payload.data.blocks.map((block) => withChainLock(block as Record<string, unknown> & { height: number }));
+  return { ...payload, data: { ...payload.data, blocks, ...age, ...(stale ? { stale: true as const } : {}) } };
 }
 
 /** The snapshot that can stand in for a build: of the current chain, and not too old. */

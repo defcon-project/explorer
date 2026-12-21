@@ -1,4 +1,5 @@
 export * from './api';
+export * from './chainLock';
 export * from './masternodes';
 export * from './nodeMonitoring';
 export * from './pose';

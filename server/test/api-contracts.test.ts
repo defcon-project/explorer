@@ -1,4 +1,5 @@
 import {
+  chainLockSummarySchema,
   marketHistoryApiResponseSchema,
   masternodeApiResponseSchema,
   masternodeNodesApiResponseSchema,
@@ -261,5 +262,28 @@ describe('shared API contracts', () => {
         },
       }).success
     ).toBe(true);
+  });
+
+  it('accepts the ChainLock summary of the Network answer in each of its states, and nothing vaguer', () => {
+    const summary = (value: unknown) => chainLockSummarySchema.safeParse(value).success;
+    const locked = { enabled: true, height: 191_300, hash: 'a'.repeat(64), blocksBehind: 0 };
+
+    expect(summary(locked)).toBe(true);
+    expect(summary({ ...locked, blocksBehind: 3 })).toBe(true);
+    // No lock yet, ChainLocks switched off, and a lock without the distance to the tip.
+    expect(summary({ enabled: true, height: null, hash: null, blocksBehind: null })).toBe(true);
+    expect(summary({ enabled: false, height: null, hash: null, blocksBehind: null })).toBe(true);
+    expect(summary({ ...locked, blocksBehind: null })).toBe(true);
+
+    expect(summary({ ...locked, height: -1 })).toBe(false);
+    expect(summary({ ...locked, height: 191_300.5 })).toBe(false);
+    expect(summary({ ...locked, hash: 'A'.repeat(64) })).toBe(false);
+    expect(summary({ ...locked, hash: 'a'.repeat(63) })).toBe(false);
+    expect(summary({ ...locked, blocksBehind: -1 })).toBe(false);
+    expect(summary({ ...locked, enabled: 'yes' })).toBe(false);
+    const { blocksBehind: _blocksBehind, ...withoutDistance } = locked;
+    expect(summary(withoutDistance)).toBe(false);
+    // A field the contract does not name is not passed on unnoticed.
+    expect(summary({ ...locked, signature: 'b'.repeat(192) })).toBe(false);
   });
 });

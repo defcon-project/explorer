@@ -3,6 +3,7 @@ import { HiOutlineCube } from 'react-icons/hi2';
 import { fetchBlocksCursor, type BlocksCursor } from '../services/api';
 import { formatAge, formatNumber, truncateHash } from '../utils/formatters';
 import { useCursorPages } from '../hooks/useCursorPages';
+import ChainLockBadge from '../components/ui/ChainLockBadge';
 import CursorPager from '../components/ui/CursorPager';
 import StatePanel from '../components/ui/StatePanel';
 import { getErrorMessage } from '../components/flow/flowModel';
@@ -70,6 +71,7 @@ export default function BlocksPage() {
                   <th>Difficulty</th>
                   <th>Value Out</th>
                   <th>Producer</th>
+                  <th>ChainLock</th>
                 </tr>
               </thead>
               <tbody>
@@ -95,6 +97,14 @@ export default function BlocksPage() {
                         <Link to={addressPath(block.producer.address)} className="hash mono" title={block.producer.address}>
                           {truncateHash(block.producer.address, 12)}
                         </Link>
+                      ) : (
+                        <span className="text-muted">Unknown</span>
+                      )}
+                    </td>
+                    {/* Without an answer from the server the cell says so: it is not "not locked". */}
+                    <td>
+                      {typeof block.chainLocked === 'boolean' ? (
+                        <ChainLockBadge locked={block.chainLocked} />
                       ) : (
                         <span className="text-muted">Unknown</span>
                       )}

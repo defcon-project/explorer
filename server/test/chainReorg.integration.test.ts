@@ -14,6 +14,7 @@ import blocksV1Routes from '../src/routes/v1/blocks.v1.routes';
 import rewardsV1Routes from '../src/routes/v1/rewards.v1.routes';
 import txsV1Routes from '../src/routes/v1/txs.v1.routes';
 import { getChainTip } from '../src/services/chainTip.service';
+import { chainLockService } from '../src/services/chainLock.service';
 import { syncService } from '../src/services/sync.service';
 import { rpcService } from '../src/services/rpc.service';
 import { realtimeService } from '../src/services/realtime.service';
@@ -105,6 +106,24 @@ function daemonAt(tip: number, fork = Number.POSITIVE_INFINITY) {
     return structuredClone(block);
   });
   vi.spyOn(rpcService, 'getBlockchainInfo').mockResolvedValue({ moneysupply: 11_000_000_000, blocks: tip });
+}
+
+/**
+ * The daemon reports its newest ChainLock on that block, and the explorer's background task reads
+ * it once. Call it after `daemonAt`, which sets the daemon's answer without a lock.
+ */
+async function daemonLocks(height: number, branch: Branch, tip: number) {
+  const info = {
+    moneysupply: 11_000_000_000, blocks: tip,
+    chainlock: { enabled: true, height, blockhash: hashOf(height, branch), time: START_TIME + height * 150, age_blocks: tip - height },
+  };
+  vi.spyOn(rpcService, 'getBlockchainInfo').mockResolvedValue(info);
+  // The background task asks the daemon itself, not the answer kept for other readers.
+  vi.spyOn(rpcService, 'call').mockImplementation((async (method: string) => {
+    if (method === 'getblockchaininfo') return info;
+    throw new Error(`RPC ${method} is not part of this test`);
+  }) as never);
+  await chainLockService.refresh();
 }
 
 /** A gate that holds whoever waits on it until `open()`, and says when somebody has arrived. */
@@ -264,6 +283,65 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
     expect((await ask(`/api/block/${hashOf(TIP, 'b')}`)).body.data.confirmations).toBe(1);
     expect((await getChainTip()).hash).toBe(hashOf(TIP, 'b'));
     expect((await ask('/api/dashboard/overview')).text).toContain(hashOf(TIP, 'b'));
+  }, DB_TEST_TIMEOUT);
+
+  it('a ChainLock read before the rollback does not make the replacing blocks look locked', async () => {
+    daemonAt(TIP);
+    await syncService.sync();
+    await daemonLocks(TIP, 'a', TIP);
+    const lockOf = async (path: string) => (await ask(path)).body.data.chainLocked;
+    const heights = [TIP - 2, TIP - 1, TIP];
+    const stake = (height: number, branch: Branch) => `/api/tx/${txidOf(`s${height}${branch}`)}`;
+
+    for (const height of heights) expect(await lockOf(`/api/block/${height}`), `block ${height}`).toBe(true);
+    expect(await lockOf(stake(TIP, 'a'))).toBe(true);
+    expect((await ask('/api/blocks/latest?count=3')).body.data.map((block: { chainLocked?: boolean }) => block.chainLocked)).toEqual([true, true, true]);
+    expect((await ask('/api/dashboard/overview')).body.data.blocks[0].chainLocked).toBe(true);
+
+    // The explorer's blocks above the fork are replaced. Its last read of the lock is seconds old
+    // and names the old tip.
+    daemonAt(TIP, TIP - 2);
+    await syncService.sync();
+
+    expect((await ask(`/api/block/${TIP}`)).body.data.hash).toBe(hashOf(TIP, 'b'));
+    for (const height of heights) expect(await lockOf(`/api/block/${height}`), `block ${height}`).toBeUndefined();
+    expect(await lockOf(stake(TIP, 'b'))).toBeUndefined();
+    for (const block of (await ask('/api/blocks/latest?count=3')).body.data) expect(block).not.toHaveProperty('chainLocked');
+    for (const block of (await ask('/api/dashboard/overview')).body.data.blocks) expect(block).not.toHaveProperty('chainLocked');
+
+    // Read again, the lock still names a block the explorer no longer has: nothing is said.
+    await daemonLocks(TIP, 'a', TIP);
+    for (const height of heights) expect(await lockOf(`/api/block/${height}`), `block ${height}`).toBeUndefined();
+
+    // Once the daemon's lock is on a block the explorer holds, the blocks below it are locked again.
+    await daemonLocks(TIP - 1, 'b', TIP);
+    expect(await lockOf(`/api/block/${TIP - 2}`)).toBe(true);
+    expect(await lockOf(`/api/block/${TIP - 1}`)).toBe(true);
+    expect(await lockOf(`/api/block/${TIP}`)).toBe(false);
+    expect(await lockOf(stake(TIP, 'b'))).toBe(false);
+  }, DB_TEST_TIMEOUT);
+
+  it('a block the daemon locked before the indexer stored it is locked from its first answer', async () => {
+    daemonAt(TIP);
+    await syncService.sync();
+    await daemonLocks(TIP, 'a', TIP);
+
+    // The daemon has the next block and its lock; the explorer reads the lock first.
+    daemonAt(TIP + 1);
+    await daemonLocks(TIP + 1, 'a', TIP + 1);
+    expect((await ask(`/api/block/${TIP}`)).body.data.chainLocked).toBe(true);
+
+    // What the answer for the new block says at the moment its block event goes out.
+    const atBlockEvent: Array<boolean | undefined> = [];
+    vi.mocked(realtimeService.publishNewBlock).mockImplementation((block) => {
+      atBlockEvent.push(chainLockService.lockedAt(block.height));
+    });
+    const announced = vi.spyOn(realtimeService, 'publishChainLock');
+    await syncService.sync();
+
+    expect(atBlockEvent).toEqual([true]);
+    expect(announced).toHaveBeenCalledExactlyOnceWith({ height: TIP + 1, hash: hashOf(TIP + 1, 'a') });
+    expect((await ask(`/api/block/${TIP + 1}`)).body.data).toMatchObject({ height: TIP + 1, chainLocked: true });
   }, DB_TEST_TIMEOUT);
 
   it('a payment that the new chain takes in again is confirmed by its new block', async () => {

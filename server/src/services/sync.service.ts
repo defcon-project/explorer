@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import { rpcService } from './rpc.service';
 import { bumpChainEpoch } from './chainEpoch.service';
 import { invalidateChainTip } from './chainTip.service';
+import { chainLockService } from './chainLock.service';
 import { invalidateDashboardCache, prewarmDashboardOverviewCache } from '../routes/dashboard.routes';
 import { invalidateRichlistCache } from '../routes/richlist.routes';
 import { markStatsStale } from './stats.service';
@@ -860,6 +861,8 @@ class SyncService {
         lastKnownSyncedHeight = currentHeight;
         invalidateChainTip();
         invalidateRichlistCache();
+        // Before the block event goes out: a block the node has already locked is announced as locked.
+        chainLockService.noteIndexedBlock({ height: currentHeight, hash: processedBlock.hash });
 
         const nearTip = currentHeight >= daemonHeight - 2;
         const emitTxEvents = blocksToSync <= 25 || nearTip;

@@ -57,9 +57,11 @@ describe('the home page overview for the page HTML, just after a start', () => {
     expect((payload.data as unknown as { blocks: Array<{ height: number }> }).blocks.map((block) => block.height)).toEqual([9]);
 
     // From then on the page gets the kept overview without waiting: the same rows, with their age.
+    // Each answer has its own copy of the rows, because it adds their ChainLock state of that moment.
     const again = await within(getDashboardBootPayload(), 50);
     expect(again).not.toBe('still waiting');
-    expect((again as typeof payload).data.blocks).toBe(payload.data.blocks);
+    expect((again as typeof payload).data.blocks).toEqual(payload.data.blocks);
+    expect((again as typeof payload).data.txs).toBe(payload.data.txs);
     expect((again as typeof payload).data.ageSeconds).toBeGreaterThanOrEqual(0);
   });
 });

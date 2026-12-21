@@ -1,0 +1,44 @@
+/* The words of the badge stay on one line; a row that runs out of room moves the whole badge. */
+.chainlock-badge {
+  white-space: nowrap;
+}
+
+.chainlock-badge svg,
+.chainlock-mark svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* The small mark of a list row: as tall as the text beside it, so it never changes the row. */
+.chainlock-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.chainlock-mark.locked {
+  color: var(--success);
+}
+
+.chainlock-mark.awaiting {
+  color: var(--warning);
+}
+
+/* A status group at the end of a card header or a page heading: it wraps as a whole, badges to the right. */
+.chain-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+/* In a card header the title keeps its one line; the badges take the room that is left. */
+.card-header > .chain-status {
+  flex: 1 1 0;
+}

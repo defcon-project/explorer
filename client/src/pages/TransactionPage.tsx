@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { fetchTransaction } from '../services/api';
 import type { TxView } from '../types/api';
+import ChainLockBadge from '../components/ui/ChainLockBadge';
 import CopyButton from '../components/ui/CopyButton';
 import StatePanel from '../components/ui/StatePanel';
 import TransactionDetail from '../components/flow/TransactionDetail';
@@ -28,10 +29,14 @@ function TransactionHeading({ txid, tx }: { txid: string; tx: ChainRecord<TxView
           {tx?.isDonation && <span className="badge donate">Donate</span>}
         </div>
         {confirmations && (
-          <p className={`tx-confirmations${tx?.replaced || tx?.confirmations === 0 ? ' unconfirmed' : ''}`}>
-            <span className="tx-confirmations-dot" aria-hidden="true" />
-            {confirmations}
-          </p>
+          <div className="chain-status">
+            <p className={`tx-confirmations${tx?.replaced || tx?.confirmations === 0 ? ' unconfirmed' : ''}`}>
+              <span className="tx-confirmations-dot" aria-hidden="true" />
+              {confirmations}
+            </p>
+            {/* The lock of a replaced transaction was that of the block that held it: it is not shown any more. */}
+            {!tx?.replaced && <ChainLockBadge locked={tx?.chainLocked} />}
+          </div>
         )}
       </div>
       <div className="tx-id">

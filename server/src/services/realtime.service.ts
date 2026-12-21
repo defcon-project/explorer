@@ -13,6 +13,7 @@ import {
   type RealtimeServerEventType,
   type RealtimeEnvelope,
   type WsBlockNewPayload,
+  type WsChainLockPayload,
   type WsErrorPayload,
   type WsHelloPayload,
   type WsPongPayload,
@@ -132,6 +133,10 @@ export class RealtimeService {
 
   publishNewTx(payload: WsTxNewPayload): void {
     this.broadcast('tx:new', payload);
+  }
+
+  publishChainLock(payload: WsChainLockPayload): void {
+    this.broadcast('chainlock:new', payload);
   }
 
   getConnectionStats(): RealtimeConnectionStats {

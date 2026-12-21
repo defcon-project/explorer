@@ -4,6 +4,7 @@ export type RealtimeServerEventType =
   | 'sync:status'
   | 'block:new'
   | 'tx:new'
+  | 'chainlock:new'
   | 'error';
 
 export interface RealtimeEnvelope<TType extends string, TData> {
@@ -49,6 +50,12 @@ export interface WsTxNewPayload {
   index: number;
 }
 
+/** A ChainLock whose block the explorer holds: that block and every block below it are final. */
+export interface WsChainLockPayload {
+  height: number;
+  hash: string;
+}
+
 export interface WsErrorPayload {
   code: string;
   message: string;
@@ -60,4 +67,5 @@ export type RealtimeServerEvent =
   | RealtimeEnvelope<'sync:status', WsSyncStatusPayload>
   | RealtimeEnvelope<'block:new', WsBlockNewPayload>
   | RealtimeEnvelope<'tx:new', WsTxNewPayload>
+  | RealtimeEnvelope<'chainlock:new', WsChainLockPayload>
   | RealtimeEnvelope<'error', WsErrorPayload>;

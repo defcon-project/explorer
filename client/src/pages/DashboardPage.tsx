@@ -25,6 +25,7 @@ import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useNearViewport } from '../hooks/useNearViewport';
 import type { DashboardBlockView, DashboardTxView, TxListItemView, TxView } from '../types/api';
 import { classifyTransaction, isTransferTx } from '../components/flow/flowModel';
+import ChainLockBadge from '../components/ui/ChainLockBadge';
 import FilterChips, { type FilterChipOption } from '../components/ui/FilterChips';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
 import MyMasternodesBand from '../components/dashboard/MyMasternodesBand';
@@ -249,6 +250,7 @@ function LatestBlockRow({ block, stakeRewardPerBlock, isExpanded, onToggle, pric
           <div className="latest-item-primary">
             <span className="latest-height">#{formatNumber(block.height)}</span>
             <span className="latest-txcount">{block.nTx} txs</span>
+            <ChainLockBadge locked={block.chainLocked} compact />
           </div>
           <div className="latest-item-secondary">
             <span className="latest-time">{formatAge(block.time)}</span>

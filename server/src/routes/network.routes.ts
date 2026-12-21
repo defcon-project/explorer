@@ -4,6 +4,7 @@ import axios from 'axios';
 import { rpcService } from '../services/rpc.service';
 import { dnsSeederNodesService } from '../services/dnsSeederNodes.service';
 import { networkHealthService } from '../services/networkHealth.service';
+import { chainLockService } from '../services/chainLock.service';
 import { seedNodeService } from '../services/seedNode.service';
 import { realtimeService } from '../services/realtime.service';
 import { SyncState } from '../models/SyncState';
@@ -56,6 +57,14 @@ let networkInFlight:
       };
     }>
   | null = null;
+
+/**
+ * The answer as it is sent: with the node's newest ChainLock as it is known at this moment, or
+ * null when it is not known. The kept answer never carries it, so an old one cannot repeat it.
+ */
+function withChainLockSummary<T extends { data: object }>(payload: T) {
+  return { ...payload, data: { ...payload.data, chainLock: chainLockService.summary() } };
+}
 
 // Exported for route-level tests and future explicit invalidation after a daemon reconnect.
 export function invalidateNetworkCache(): void {
@@ -253,7 +262,7 @@ router.get('/', withCachePolicy('short'), async (_req: Request, res: Response) =
   try {
     const now = Date.now();
     if (networkCache && now - networkCache.atMs < NETWORK_TTL_MS) {
-      return res.json(networkCache.payload);
+      return res.json(withChainLockSummary(networkCache.payload));
     }
 
     if (!networkInFlight) {
@@ -322,7 +331,7 @@ router.get('/', withCachePolicy('short'), async (_req: Request, res: Response) =
       if (payload.data.blockHeight !== null || payload.data.headerHeight !== null) {
         networkCache = { atMs: Date.now(), payload };
       }
-      return res.json(payload);
+      return res.json(withChainLockSummary(payload));
     } finally {
       if (networkInFlight === activeInFlight) {
         networkInFlight = null;
@@ -330,7 +339,7 @@ router.get('/', withCachePolicy('short'), async (_req: Request, res: Response) =
     }
   } catch (error) {
     if (networkCache && Date.now() - networkCache.atMs < NETWORK_STALE_MAX_AGE_MS) {
-      return res.json(networkCache.payload);
+      return res.json(withChainLockSummary(networkCache.payload));
     }
     logger.debug('Could not fetch network info:', error);
     return sendServiceUnavailable(res, 'Could not fetch network info from daemon RPC', error);

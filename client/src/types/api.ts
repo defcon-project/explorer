@@ -7,6 +7,7 @@ import type {
   BanWaveDetailContract,
   BanWaveDetailNodeContract,
   BanWaveTimelinePointContract,
+  ChainLockSummaryContract,
   PoseBanArchiveContract,
   MasternodeAnalyticsContract,
   MasternodeBanWaveContract,
@@ -154,6 +155,8 @@ export interface BlockListItemView {
   minedBy: string | null;
   /** Who made the block, read from its coinstake (or a premine coinbase); null when unknown, absent from older servers. */
   producer?: { address: string; kind: 'staker' | 'miner' } | null;
+  /** True once a ChainLock covers the block, false while it is above the newest lock; absent when the server cannot say. */
+  chainLocked?: boolean;
   size: number;
 }
 
@@ -173,7 +176,7 @@ export interface TxListItemView {
 
 export type DashboardBlockView = Pick<
   BlockListItemView,
-  'hash' | 'height' | 'time' | 'nTx' | 'confirmations' | 'reward' | 'minedBy' | 'producer' | 'size'
+  'hash' | 'height' | 'time' | 'nTx' | 'confirmations' | 'reward' | 'minedBy' | 'producer' | 'chainLocked' | 'size'
 >;
 
 export type DashboardTxView = Pick<
@@ -329,6 +332,8 @@ export interface NetworkView {
   subversion: string;
   blockHeight: number | null;
   headerHeight: number | null;
+  /** The node's newest ChainLock; null when the server has no current reading, absent from older servers. */
+  chainLock?: ChainLockSummaryContract | null;
   peers: NetworkPeerView[];
 }
 

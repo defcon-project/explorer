@@ -3,6 +3,23 @@
   gap: 1rem;
 }
 
+/* The six tiles fill their rows: one row on a wide screen, two rows of three, three pairs on a phone. */
+.grid-stats.network-stats {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@media (max-width: 1280px) {
+  .grid-stats.network-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .grid-stats.network-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .network-card-subtitle {
   margin: 0.45rem 0 0;
   color: var(--text-muted);

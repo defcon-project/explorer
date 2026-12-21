@@ -41,6 +41,8 @@ export interface ITransaction {
   feeSat: number | string;
   isCoinbase: boolean;
   confirmations: number;
+  /** Transaction detail: the ChainLock state of its block, as on a block; absent when the server cannot say. */
+  chainLocked?: boolean;
   // Derived coin-denominated fields for API responses.
   totalValueIn?: number;
   totalValueOut?: number;

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQueryClient } from '@tanstack/react-query';
 import { AUTO_REFRESH_MS } from '../queryClient';
 import { usePageVisibility } from '../hooks/usePageVisibility';
+import { awaitsChainLock } from '../utils/chainLock';
 import { createRefreshQueue, type RefreshKeys } from '../utils/refreshQueue';
 import type { DashboardOverviewView, StatsView } from '../types/api';
 import type {
@@ -45,6 +46,12 @@ const TERMINAL_SYNC_REFRESH_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = 
 
 const POLL_REFRESH_QUERY_KEYS = TERMINAL_SYNC_REFRESH_QUERY_KEYS;
 
+// The answers that carry a ChainLock state: the home page overview, the block list, a block, a transaction.
+const CHAINLOCK_QUERY_ROOTS: ReadonlySet<unknown> = new Set(['dashboard-overview', 'blocks-cursor', 'block', 'tx']);
+// An answer sent just before a lock can arrive just after the lock's announcement: the page looks
+// once more this long after it.
+const CHAINLOCK_RECHECK_MS = 2_000;
+
 type AutoRefreshContextValue = {
   realtimeConnected: boolean;
   transportMode: 'websocket' | 'polling';
@@ -52,7 +59,7 @@ type AutoRefreshContextValue = {
 
 const AutoRefreshContext = createContext<AutoRefreshContextValue | null>(null);
 
-const SERVER_EVENT_TYPES: RealtimeServerEventType[] = ['hello', 'pong', 'sync:status', 'block:new', 'tx:new', 'error'];
+const SERVER_EVENT_TYPES: RealtimeServerEventType[] = ['hello', 'pong', 'sync:status', 'block:new', 'tx:new', 'chainlock:new', 'error'];
 
 function isRealtimeEventType(value: string): value is RealtimeServerEventType {
   return (SERVER_EVENT_TYPES as string[]).includes(value);
@@ -170,6 +177,20 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
     refreshQueue.enqueue(keys, priority);
   }, [refreshQueue]);
 
+  // A ChainLock arrived: only what the page shows as not locked yet is asked for again. The
+  // server decides what is locked; a lock's height alone does not say that a row on screen is
+  // still in the chain.
+  const refreshAwaitingChainLock = useCallback(() => {
+    const keys = queryClient
+      .getQueryCache()
+      .findAll({
+        type: 'active',
+        predicate: (query) => CHAINLOCK_QUERY_ROOTS.has(query.queryKey[0]) && awaitsChainLock(query.state.data),
+      })
+      .map((query) => query.queryKey);
+    if (keys.length > 0) scheduleRealtimeRefresh('high', keys);
+  }, [queryClient, scheduleRealtimeRefresh]);
+
   useEffect(() => {
     if (!isPageVisible) return;
     void runRefresh(POLL_REFRESH_QUERY_KEYS);
@@ -194,6 +215,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
     let socket: WebSocket | null = null;
     let reconnectAttempt = 0;
     let reconnectTimer: number | null = null;
+    let chainLockRecheckTimer: number | null = null;
     let disposed = false;
 
     const clearReconnectTimer = () => {
@@ -260,6 +282,16 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
           return;
         }
 
+        if (parsed.type === 'chainlock:new') {
+          refreshAwaitingChainLock();
+          if (chainLockRecheckTimer != null) window.clearTimeout(chainLockRecheckTimer);
+          chainLockRecheckTimer = window.setTimeout(() => {
+            chainLockRecheckTimer = null;
+            refreshAwaitingChainLock();
+          }, CHAINLOCK_RECHECK_MS);
+          return;
+        }
+
         if (parsed.type === 'sync:status') {
           queryClient.setQueryData<DashboardOverviewView | undefined>(['dashboard-overview'], (current) =>
             applySyncToDashboard(current, parsed.data)
@@ -301,6 +333,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
     return () => {
       disposed = true;
       clearReconnectTimer();
+      if (chainLockRecheckTimer != null) window.clearTimeout(chainLockRecheckTimer);
       lastRealtimeSeqRef.current = null;
       lastSyncStatusRef.current = null;
       setRealtimeConnected(false);
@@ -308,7 +341,7 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
         socket.close();
       }
     };
-  }, [isPageVisible, queryClient, scheduleRealtimeRefresh, setKnownLastBlock]);
+  }, [isPageVisible, queryClient, refreshAwaitingChainLock, scheduleRealtimeRefresh, setKnownLastBlock]);
 
   const value = useMemo<AutoRefreshContextValue>(
     () => ({

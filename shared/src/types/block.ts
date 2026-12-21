@@ -8,6 +8,11 @@ export interface IBlock {
   hash: string;
   height: number;
   confirmations: number;
+  /**
+   * Block detail and block lists: true once a ChainLock covers the block (it is final), false while
+   * it is above the newest lock, absent when the server cannot say.
+   */
+  chainLocked?: boolean;
   size: number;
   version: number;
   merkleroot: string;

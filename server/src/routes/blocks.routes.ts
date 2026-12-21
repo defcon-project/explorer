@@ -3,8 +3,9 @@ import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
+import { withChainLock } from '../services/chainLock.service';
 import { loadBlockRoles, withBlockProducers } from '../services/blockRoles.service';
-import { withCachePolicy } from '../middleware/cachePolicy';
+import { skipCacheWhileAwaitingChainLock, withCachePolicy } from '../middleware/cachePolicy';
 import { createChainCache } from '../utils/chainCache';
 import { normalizeBlockAmounts, normalizeTransactionAmounts } from '../utils/amounts';
 import {
@@ -98,9 +99,15 @@ function readTipHeight(): Promise<number | null> {
   return getChainTip().then((tip) => tip.height, () => null);
 }
 
-/** The answer for a cached block: a copy, with the confirmations counted from the given tip height. */
-function blockSummaryPayload(entry: BlockSummaryEntry, bestHeight: number): { success: true; data: BlockSummary } {
-  return { success: true, data: withBlockConfirmations({ ...entry.block }, bestHeight) };
+/**
+ * The answer for a cached block: a copy, with the confirmations counted from the given tip height
+ * and the ChainLock state of this moment.
+ */
+function blockSummaryPayload(
+  entry: BlockSummaryEntry,
+  bestHeight: number
+): { success: true; data: BlockSummary & { chainLocked?: boolean } } {
+  return { success: true, data: withBlockConfirmations(withChainLock(entry.block), bestHeight) };
 }
 
 /**
@@ -190,8 +197,9 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
       const pageRows = await withBlockProducers(hasMore ? rows.slice(0, limit) : rows);
       const bestHeight = tip.height;
       const data = pageRows.map((block) =>
-        withBlockConfirmations(normalizeBlockAmounts(block), bestHeight)
+        withChainLock(withBlockConfirmations(normalizeBlockAmounts(block), bestHeight))
       );
+      skipCacheWhileAwaitingChainLock(res, data);
       const lastRow = pageRows.length > 0 ? (pageRows[pageRows.length - 1] as { height: number }) : null;
       const nextCursorHeight = hasMore && lastRow ? lastRow.height : null;
 
@@ -220,8 +228,9 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
     ]);
     const bestHeight = tip.height;
     const data = blocks.map((block) =>
-      withBlockConfirmations(normalizeBlockAmounts(block), bestHeight)
+      withChainLock(withBlockConfirmations(normalizeBlockAmounts(block), bestHeight))
     );
+    skipCacheWhileAwaitingChainLock(res, data);
 
     res.json({
       success: true,
@@ -241,7 +250,7 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
       return sendValidationError(res, firstValidationIssueMessage(countParsed.error));
     }
     const { count } = countParsed.data;
-    const data = await latestBlocksCache.get(count, async () => {
+    const blocks = await latestBlocksCache.get(count, async () => {
       const [blocks, tip] = await Promise.all([
         Block.find()
           .sort({ height: -1 })
@@ -253,6 +262,9 @@ router.get('/latest', withCachePolicy('short'), async (req: Request, res: Respon
       ]);
       return blocks.map((block) => withBlockConfirmations(normalizeBlockAmounts(block), tip.height));
     });
+    // The kept list has no ChainLock state: that is added for each answer.
+    const data = blocks.map((block) => withChainLock(block as Record<string, unknown> & { height: number }));
+    skipCacheWhileAwaitingChainLock(res, data);
     return res.json({ success: true, data });
   } catch (error) {
     sendInternalError(res, 'Failed to fetch blocks', error);
@@ -294,7 +306,9 @@ router.get('/:hashOrHeight', withCachePolicy('short'), async (req: Request, res:
     // The tip may have moved while the block was read. When it could not be read at all, the height
     // the block was read at stands in.
     const bestHeight = tipHeight === null ? null : await readTipHeight();
-    return res.json(blockSummaryPayload(entry, bestHeight ?? entry.bestHeight));
+    const payload = blockSummaryPayload(entry, bestHeight ?? entry.bestHeight);
+    skipCacheWhileAwaitingChainLock(res, [payload.data]);
+    return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch block', error);
   }

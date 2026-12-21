@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchTransaction } from '../services/api';
 import type { TxView } from '../types/api';
@@ -5,20 +6,31 @@ import ChainLockBadge from '../components/ui/ChainLockBadge';
 import CopyButton from '../components/ui/CopyButton';
 import StatePanel from '../components/ui/StatePanel';
 import TransactionDetail from '../components/flow/TransactionDetail';
+import TxLiveStatus from '../components/flow/TxLiveStatus';
 import { classifyTransaction, getErrorMessage, isNotFoundError } from '../components/flow/flowModel';
 import { confirmationsText } from '../components/flow/txDetailModel';
+import { afterNotFound, hasInputsAndOutputs, notFoundNode, txLiveView, type TxLiveView } from '../components/flow/txLiveModel';
+import { useAutoRefresh } from '../context/AutoRefreshContext';
 import { useChainRecord, type ChainRecord } from '../hooks/useChainRecord';
 import { formatNumber } from '../utils/formatters';
 import './PageStyles.css';
 import '../components/flow/txDetail.css';
 
+// A waiting transaction is asked for again on its own, so the page also notices when the node
+// can no longer be asked. The realtime connection announces every change; without it the page asks
+// more often.
+const WAITING_TX_REFRESH_MS = 15_000;
+const WAITING_TX_REFRESH_WITHOUT_REALTIME_MS = 5_000;
+
 /** The title with the type, the confirmations, and the transaction ID with its copy button: each said once. */
-function TransactionHeading({ txid, tx }: { txid: string; tx: ChainRecord<TxView> | undefined }) {
-  const kind = tx ? classifyTransaction(tx) : null;
+function TransactionHeading({ txid, tx, live }: { txid: string; tx: ChainRecord<TxView> | undefined; live: TxLiveView | null }) {
+  // A waiting transaction can arrive without its inputs and outputs: its type is then not known.
+  const kind = tx && hasInputsAndOutputs(tx) ? classifyTransaction(tx) : null;
   // The count of a replaced transaction is from the chain that held it: it is not shown any more.
+  // A waiting one has no count yet: the heading says where it is.
   const confirmations = tx?.replaced
     ? 'Not in the current chain'
-    : tx ? confirmationsText(tx.confirmations, formatNumber) : null;
+    : live?.headline ?? (tx ? confirmationsText(tx.confirmations, formatNumber) : null);
   const shownId = tx?.txid || txid;
   return (
     <div className="page-header tx-heading">
@@ -30,12 +42,12 @@ function TransactionHeading({ txid, tx }: { txid: string; tx: ChainRecord<TxView
         </div>
         {confirmations && (
           <div className="chain-status">
-            <p className={`tx-confirmations${tx?.replaced || tx?.confirmations === 0 ? ' unconfirmed' : ''}`}>
+            <p className={`tx-confirmations${tx?.replaced || tx?.pending || tx?.confirmations === 0 ? ' unconfirmed' : ''}`}>
               <span className="tx-confirmations-dot" aria-hidden="true" />
               {confirmations}
             </p>
             {/* The lock of a replaced transaction was that of the block that held it: it is not shown any more. */}
-            {!tx?.replaced && <ChainLockBadge locked={tx?.chainLocked} />}
+            {!tx?.replaced && !tx?.pending && <ChainLockBadge locked={tx?.chainLocked} />}
           </div>
         )}
       </div>
@@ -49,11 +61,32 @@ function TransactionHeading({ txid, tx }: { txid: string; tx: ChainRecord<TxView
 }
 
 function TransactionView({ txid }: { txid: string }) {
-  const txQuery = useChainRecord({ queryKey: ['tx', txid], queryFn: () => fetchTransaction(txid) });
+  const { realtimeConnected } = useAutoRefresh();
+  // The last "not found" answer of a page without a transaction. It stays on screen while the
+  // page asks again: the query itself forgets it for the time of each request.
+  const [lastNotFound, setLastNotFound] = useState<unknown>(null);
+  const txQuery = useChainRecord<TxView>({
+    queryKey: ['tx', txid],
+    queryFn: () => fetchTransaction(txid),
+    whenGone: afterNotFound,
+    refetchInterval: (record) => {
+      // A waiting transaction, and one the server does not have: it may be on its way.
+      const followed = record ? record.pending === true : lastNotFound != null;
+      if (!followed) return false;
+      return realtimeConnected ? WAITING_TX_REFRESH_MS : WAITING_TX_REFRESH_WITHOUT_REALTIME_MS;
+    },
+  });
   const tx = txQuery.data;
+  const live = tx ? txLiveView(tx, formatNumber) : null;
+  const notFoundNow = !tx && isNotFoundError(txQuery.error) ? txQuery.error : null;
+  const answered = tx != null || txQuery.isError;
+  useEffect(() => {
+    if (answered) setLastNotFound(notFoundNow);
+  }, [answered, notFoundNow]);
+  const notFound = notFoundNow ?? (txQuery.isPending ? lastNotFound : null);
 
   let body;
-  if (txQuery.isPending) {
+  if (txQuery.isPending && !notFound) {
     body = <StatePanel title="Loading transaction..." />;
   } else if (tx) {
     // A refresh that fails after a new block keeps the transaction on screen; the states below
@@ -65,14 +98,22 @@ function TransactionView({ txid }: { txid: string }) {
             The block that held this transaction was replaced. It may be included again in a later block.
           </p>
         )}
+        {live && <TxLiveStatus view={live} />}
         <TransactionDetail tx={tx} />
       </>
     );
-  } else if (isNotFoundError(txQuery.error)) {
+  } else if (notFound) {
+    // The server says whether its node was asked. An older server says nothing of the node.
+    const node = notFoundNode(notFound);
+    const description = node === 'not-known'
+      ? 'It is in no block the explorer holds, and our node does not have it waiting. It may not have reached our node yet, or a block the explorer has not read yet may hold it: this page keeps looking.'
+      : node === 'unavailable'
+        ? 'It is in no block the explorer holds. Our node cannot be asked right now, so it may still be waiting for a block: this page keeps looking.'
+        : "This transaction is not in the explorer's index. It may not be synced yet.";
     body = (
       <StatePanel
         title="Transaction not found"
-        description="This transaction is not in the explorer's index. It may not be synced yet."
+        description={description}
         action={<Link to="/txs" className="btn btn-secondary">Latest Transactions</Link>}
       />
     );
@@ -88,7 +129,7 @@ function TransactionView({ txid }: { txid: string }) {
 
   return (
     <>
-      <TransactionHeading txid={txid} tx={tx} />
+      <TransactionHeading txid={txid} tx={tx} live={live} />
       {body}
     </>
   );

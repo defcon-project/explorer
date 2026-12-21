@@ -8,6 +8,7 @@ import {
   networkNoiseSummaryApiResponseSchema,
   searchApiResponseSchema,
   statsApiResponseSchema,
+  txLiveSchema,
 } from '@defcon/shared/dist/contracts';
 
 const statsPayload = {
@@ -285,5 +286,32 @@ describe('shared API contracts', () => {
     expect(summary(withoutDistance)).toBe(false);
     // A field the contract does not name is not passed on unnoticed.
     expect(summary({ ...locked, signature: 'b'.repeat(192) })).toBe(false);
+  });
+
+  it('accepts what is said of a transaction before its block, in each state, and nothing vaguer', () => {
+    const live = (value: unknown) => txLiveSchema.safeParse(value).success;
+    const waiting = { firstSeenAt: 1_797_854_400, instantLock: 'none-seen', state: 'mempool', checkedAt: 1_797_854_410, stale: false };
+
+    expect(live(waiting)).toBe(true);
+    expect(live({ ...waiting, instantLock: 'locked' })).toBe(true);
+    expect(live({ ...waiting, state: 'left-mempool', stale: true })).toBe(true);
+    // First met in a block: no time in the mempool, and the lock is not known.
+    expect(live({ ...waiting, firstSeenAt: null, instantLock: 'unknown', state: 'mined', minedHeight: 191_300 })).toBe(true);
+    // On a transaction that is in a block: only what was seen while it waited.
+    expect(live({ firstSeenAt: 1_797_854_400, instantLock: 'locked' })).toBe(true);
+
+    expect(live({ ...waiting, instantLock: true })).toBe(false);
+    expect(live({ ...waiting, instantLock: 'false' })).toBe(false);
+    expect(live({ ...waiting, state: 'confirmed' })).toBe(false);
+    expect(live({ ...waiting, firstSeenAt: 0 })).toBe(false);
+    expect(live({ ...waiting, firstSeenAt: 1_797_854_400.5 })).toBe(false);
+    expect(live({ ...waiting, minedHeight: -1 })).toBe(false);
+    expect(live({ ...waiting, stale: 'no' })).toBe(false);
+    const { instantLock: _instantLock, ...withoutLock } = waiting;
+    expect(live(withoutLock)).toBe(false);
+    const { firstSeenAt: _firstSeenAt, ...withoutTime } = waiting;
+    expect(live(withoutTime)).toBe(false);
+    // A field the contract does not name is not passed on unnoticed.
+    expect(live({ ...waiting, signature: 'b'.repeat(192) })).toBe(false);
   });
 });

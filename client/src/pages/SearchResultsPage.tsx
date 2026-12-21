@@ -15,6 +15,9 @@ import { addressPath, blockPath, txPath } from '../utils/routes';
 import './PageStyles.css';
 import '../components/flow/flow.css';
 
+/** The form of a transaction ID (and of a block hash). */
+const HEX64 = /^[0-9a-fA-F]{64}$/;
+
 /** The highest block height the search API looks up (server/src/routes/search.routes.ts). */
 const MAX_SEARCH_HEIGHT = 100_000_000;
 
@@ -69,12 +72,17 @@ function SearchResolver({ query }: { query: string }) {
   }
 
   if (isNotFoundError(searchQuery.error)) {
+    // A transaction that was just sent may not have reached the explorer's node yet. Its page follows it.
+    const mayBeNewTx = HEX64.test(query);
     return answer(
       <StatePanel
         title="No results found"
-        description={`No block, transaction or address matches "${query}".`}
+        description={mayBeNewTx
+          ? `No block, transaction or address matches "${query}". If it is a transaction that was just sent, its page shows it as soon as our node has it.`
+          : `No block, transaction or address matches "${query}".`}
         action={
           <div className="searchv2-state-actions">
+            {mayBeNewTx && <Link to={txPath(query.toLowerCase())} className="btn btn-primary">Follow this transaction</Link>}
             <Link to="/blocks" className="btn btn-secondary">Latest Blocks</Link>
             <Link to="/richlist" className="btn btn-secondary">Rich List</Link>
           </div>

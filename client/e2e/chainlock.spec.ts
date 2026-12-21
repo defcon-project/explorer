@@ -105,7 +105,9 @@ for (const [name, extra] of [
 
     await expect(page.getByText('1 Confirmations')).toBeVisible();
     await expect(page.locator('.chainlock-badge')).toHaveCount(0);
-    await expect(page.getByText(/ChainLock/)).toHaveCount(0);
+    // Of the page's own content: the footer names the commit the build was made from, in the
+    // words of its author, and those can be about ChainLocks.
+    await expect(page.getByRole('main').getByText(/ChainLock/)).toHaveCount(0);
   });
 }
 

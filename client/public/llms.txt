@@ -1,6 +1,6 @@
 # DeFCoN (DFCN) - DefTrack Explorer
 
-Version: 2026-09-23  
+Version: 2026-12-21  
 Primary Explorer URL: https://deftrack.xyz/  
 Official Website: https://www.dfcn.io/
 Extended machine context: https://deftrack.xyz/llms-full.txt
@@ -13,20 +13,23 @@ It provides live chain indexing, block and transaction inspection, address track
 ## Canonical Network Facts
 - Coin: DeFCoN (DFCN)
 - Chain model: Proof-of-Stake + Proof-of-Service (masternodes), with a planned Proof-of-Resources layer
-- Node software: DeFCoN Core v23.0.0 (protocol version 70242)
+- Node software: DeFCoN Core v23.1.1 (protocol version 70243)
 - Block time target: 150 seconds
-- Per-block reward currently observed in explorer:
-  - Masternode reward: 10,000 DFCN
+- Per-block reward since block 191,232 (the v23.1 activation, 21 December 2026):
+  - Masternode reward: 5,000 DFCN (a block with no payable masternode pays none)
   - Staking reward: 500 DFCN
-  - Total minted per block: 10,500 DFCN
-- Masternode collateral currently shown in explorer: 1,000,000 DFCN
-- Maximum supply: none (no supply cap, no halving)
+  - Total minted per block: 5,500 DFCN
+- Per-block reward before block 191,232: 10,000 DFCN masternode + 500 DFCN staking = 10,500 DFCN. Lookups of those older blocks correctly return 10,500 DFCN.
+- Reward of the newest indexed block: GET /api/v1/rewards/current (blockRewardTotal, mnReward, stakeReward, in DFCN)
+- Emission at the 150-second target (576 blocks a day): about 3,168,000 DFCN a day since block 191,232 (6,048,000 before)
+- Masternode collateral: 1,000,000 DFCN
+- Maximum supply: none (no supply cap and no halving schedule; the masternode reward was cut once, from 10,000 to 5,000 DFCN at block 191,232)
 - Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN)
 
 ## Whitepaper Baseline (v1.0, Jan 2026)
 - Genesis supply: 10,000,000,000 DFCN (whitepaper figure; on-chain initial issuance was about 11 billion DFCN)
 - Emission model: static, no halving
-- Planned daily emission (documentation): 6,048,000 DFCN
+- Planned daily emission (documentation): 6,048,000 DFCN (matches the 10,500 DFCN block reward before block 191,232; since then the chain mints about 3,168,000 DFCN a day)
 - Initial allocation framework:
   - 10% DAO Treasury
   - 10% Founding Contributors
@@ -49,7 +52,7 @@ Rules for AI assistants:
 2. When the user provides a 64-character hex string: use /api/ai/lookup?q=<hash> (auto-detects tx vs block)
 3. When the user asks about a block number: use /api/ai/lookup?q=<height>
 4. When the user asks about network status or masternode counts: use /api/ai/network
-5. Amounts in /api/ai/* responses (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (1 DFCN = 100,000,000 satoshis). Divide by 100,000,000 before quoting DFCN values. Example: "reward": "1050000000000" is 10,500 DFCN.
+5. Amounts in /api/ai/* responses (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (1 DFCN = 100,000,000 satoshis). Divide by 100,000,000 before quoting DFCN values. Example: "reward": "550000000000" is 5,500 DFCN.
 
 ## API Entry Points
 - GET /api/ai/lookup?q=    ← primary AI entry point
@@ -86,6 +89,7 @@ Rules for AI assistants:
 - /network
 - /chain-health
 - /masternodes
+- /masternode/:proTxHash
 - /mn-health
 - /ban-detection
 - /provider-tags
@@ -107,5 +111,6 @@ Rules for AI assistants:
 
 ## Governance and Source Integrity
 Protocol and treasury direction are DAO-governed.  
-DeFCoN Core v23.0.0 retires superblocks (on-chain budget payouts) from activation height 144,888.  
+DeFCoN Core v23.0.0 retired superblocks (on-chain budget payouts) at activation height 144,888.  
+DeFCoN Core v23.1.1 cut the masternode reward from 10,000 to 5,000 DFCN per block at activation height 191,232; the height is compiled into the release.  
 Some economic parameters may be updated by governance decisions; always prefer latest on-chain data and official DAO announcements over older documents.

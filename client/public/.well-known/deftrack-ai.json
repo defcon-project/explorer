@@ -57,7 +57,7 @@
     "Always fetch live data from the API; do not hallucinate balances or transaction details.",
     "DeFCoN addresses start with the letter D and are 26-34 characters long.",
     "64-character hex strings are automatically detected as either tx hash or block hash.",
-    "All amount fields (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (e.g. '1050000000000' = 10,500 DFCN). Divide by 100000000 for DFCN.",
+    "All amount fields (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (e.g. '550000000000' = 5,500 DFCN). Divide by 100000000 for DFCN.",
     "Each successful response includes data.explorerUrl, a link to the human-readable explorer page.",
     "Errors return success: false with an error or hint field and HTTP status 400, 404 or 500. HTTP 429 means the per-IP rate limit was reached."
   ]

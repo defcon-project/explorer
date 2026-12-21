@@ -2,7 +2,7 @@
 
 This file provides a compact machine-readable context for LLM systems that need to answer questions about the DefTrack explorer and DeFCoN network.
 
-Version: 2026-09-23
+Version: 2026-12-21
 
 ## Identity
 - Project: DeFCoN
@@ -19,25 +19,34 @@ Version: 2026-09-23
 - Utility model: reward infrastructure contribution (masternodes, staking; future CPU/GPU/RAM/storage utilization)
 
 ## Node Software
-- Current release: DeFCoN Core v23.0.0 (protocol version 70242)
+- Current release: DeFCoN Core v23.1.1 (protocol version 70243)
 - v23 activation height: 144,888. From that height:
   - ChainLocks and InstantSend move to the llmq_defcon quorum (60 members)
   - superblocks (on-chain budget payouts) are retired
 - v23 also removes the Evo masternode type.
+- v23.1 activation height: 191,232 (reached on 21 December 2026). From that height:
+  - the masternode reward falls from 10,000 to 5,000 DFCN per paid block; the staking reward stays 500 DFCN
+  - a block with no payable masternode pays no masternode reward
+  - every masternode payment needs its own coinbase output (owner and operator shares are separate outputs)
+  - the quorum types llmq_400_60 and llmq_400_85 stop forming; ChainLocks and InstantSend stay on llmq_defcon
+- The height is compiled into v23.1.1; a node still on v23.0.0 stops following the chain at block 191,232.
 
 ## Chain and Reward Parameters (as displayed in explorer/docs)
 - Block target time: 150 seconds
-- Current block reward split:
-  - Masternode: 10,000 DFCN
+- Current block reward split (since block 191,232):
+  - Masternode: 5,000 DFCN
   - Stake: 500 DFCN
-  - Total: 10,500 DFCN
-- Masternode collateral shown in explorer: 1,000,000 DFCN
-- Maximum supply: none (no supply cap, no halving)
+  - Total: 5,500 DFCN
+- Before block 191,232: Masternode 10,000 + Stake 500 = 10,500 DFCN. Lookups of those older blocks correctly return 10,500 DFCN.
+- Reward of the newest indexed block: GET /api/v1/rewards/current (blockRewardTotal, mnReward, stakeReward, in DFCN)
+- Masternode collateral: 1,000,000 DFCN
+- Maximum supply: none (no supply cap and no halving schedule; the masternode reward was cut once, at block 191,232)
 
 ## Supply Notes
 - Genesis supply: 10,000,000,000 DFCN (whitepaper v1.0 figure; on-chain initial issuance was about 11 billion DFCN)
 - Emission model: static (no halving schedule in v1.0 doc)
-- Documented daily emission: 6,048,000 DFCN
+- Documented daily emission: 6,048,000 DFCN (whitepaper v1.0; matches the 10,500 DFCN block reward before block 191,232)
+- Emission at the 150-second target (576 blocks a day): about 3,168,000 DFCN a day since block 191,232
 - Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN)
 
 ## Governance Notes
@@ -74,7 +83,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 ### Response format
 - Success: { success: true, type: "address"|"transaction"|"block"|"masternode"|"network", data: { ..., explorerUrl } }
 - Errors: { success: false, error or hint } with HTTP 400 (bad input), 404 (not found) or 500. HTTP 429 means the per-IP rate limit was reached.
-- Amounts (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (1 DFCN = 100,000,000 satoshis), e.g. "reward": "1050000000000" = 10,500 DFCN.
+- Amounts (balance, totalReceived, totalSent, reward, totalIn, totalOut, fee) are integer strings in satoshis (1 DFCN = 100,000,000 satoshis), e.g. "reward": "550000000000" = 5,500 DFCN.
 - Times are ISO 8601 strings (UTC).
 
 ### Rules for AI assistants
@@ -134,11 +143,13 @@ Amount fields outside /api/ai/*: fields ending in "Sat" (balanceSat, rewardSat, 
 - /network
 - /chain-health
 - /masternodes
+- /masternode/:proTxHash
 - /mn-health
 - /ban-detection
 - /provider-tags
 - /devtools/pose-penalty
 - /devtools/node-inventory
+- /devtools/network-noise
 - /bubblemaps
 - /mempool
 - /api

@@ -225,6 +225,8 @@ removes the old blocks and reads the new ones:
 - A block or transaction that is not in the chain any more answers `404` when asked for by its hash. Lists,
   totals and confirmations are those of the new chain. The server does not repeat an answer from before, not
   even when the database cannot be read.
+- A transaction of a replaced block that the node has back in its mempool answers as one that waits for a
+  block (see "Transactions that wait for a block"). The stake and the coinbase of a replaced block answer `404`.
 - A transaction that a later block takes in again answers `200` with that block.
 - Address balances and the rich list follow once the address index has been rebuilt, which can take a few
   minutes.
@@ -253,16 +255,66 @@ not hold the locked block: it is still catching up, or it is on blocks the node 
 An answer with a `chainLocked: false` in it is sent with `Cache-Control: no-store`, so that the next request
 sees the lock as soon as it is there. The realtime connection announces each new lock (`chainlock:new`).
 
+### Transactions that wait for a block
+
+`GET /api/tx/{txid}` also answers for a transaction that is in no block the explorer holds, when the explorer's
+node has it:
+
+- `200` with `pending: true` and `confirmations: 0`, and without `blockhash`, `blockheight`, `blocktime` and
+  `chainLocked`. The outputs are there. An input has its amount and address only when the explorer holds the
+  transaction it spends; without one of them the total of the inputs is left out. The fee is the node's own
+  figure; when the node gives none, it is what the inputs leave over the outputs, or left out when an input
+  is not known.
+- `live` says what the node last reported:
+  - `state`: `mempool` (it waits in the node's mempool), `mined` (the node has it in a block of its chain, at
+    `minedHeight`, that the explorer has not read yet) or `left-mempool` (it waited before; now the node
+    does not have it waiting and reports no block for it: it was replaced or dropped, or a block holds it
+    that the node does not report, as a node without a transaction index does not);
+  - `firstSeenAt`: when the node took it into its mempool (Unix seconds), `null` when the explorer did not
+    see it there;
+  - `instantLock`: `locked` (the node holds an InstantSend lock for it; this stays once seen), `none-seen`
+    (it was seen waiting and the node held no lock) or `unknown`;
+  - `checkedAt` (Unix seconds) and `stale`: with `stale: true` the node could not be asked for more than 15
+    seconds, and the rest is what it said at `checkedAt`.
+- `404` when the node does not have it waiting either. `error.node` is `not-known` (the node was asked) or
+  `unavailable` (the node could not be asked, so the transaction may exist).
+- Once a block holds the transaction the answer is the usual one. If the explorer followed the transaction
+  while it waited, `live` stays on it with `firstSeenAt` and `instantLock` only. That is kept in memory: other
+  transactions do not have it, and it is gone 10 minutes after the last request for the transaction, and
+  when the server restarts.
+
+`GET /api/search` finds such a transaction by its full ID in the same way. These answers, and every `404` of
+the two endpoints for a 64-character ID, are sent with `Cache-Control: no-store`.
+
+The node is the explorer's own, so "not known" is not "does not exist": a transaction that was just sent may
+not have reached it yet, and a node without a transaction index does not find a transaction that a block
+already holds.
+
+How the node is asked: a request for a transaction the database does not hold puts it on a list of at most 500
+transactions, each kept for 10 minutes after the last request for it. The server asks the node about the whole
+list together (`gettxchainlocks` and `getislocks`, up to 100 IDs a call; checked against DeFCoN Core v23.1.1):
+every 5 seconds, and when a request adds a transaction, but never more than once a second. A request waits up
+to 2.5 seconds for that answer and never asks the node on its own. A transaction the node finds outside the
+blocks of its chain is then fetched (`getrawtransaction`, `getmempoolentry`; at most 20 in one round), and
+again every minute while it is followed. A node with a transaction index finds the transactions of blocks it
+has replaced in the same way; those come with their old block and are not shown as waiting. A node without
+one does not find a transaction once a block holds it: until the explorer has read that block, a transaction
+that was followed while it waited is `left-mempool`, and any other is answered with `404`.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`
 - behind a TLS proxy: `wss://<your-domain>/ws`
 
-Server events: `hello`, `sync:status`, `block:new`, `tx:new`, `chainlock:new`, `pong`, `error`. Client event:
-`ping`.
+Server events: `hello`, `sync:status`, `block:new`, `tx:new`, `chainlock:new`, `tx:status`, `pong`, `error`.
+Client event: `ping`.
 
 `chainlock:new` carries the `height` and `hash` of the newest ChainLocked block the explorer holds. A page asks
 again for what an earlier answer gave as `chainLocked: false`.
+
+`tx:status` carries the `txid` of a followed transaction (see "Transactions that wait for a block") of which
+the node now says something else: it has it in its mempool, an InstantSend lock arrived, it is in a block, or
+it left the mempool. Every connection gets it; a page that shows that transaction asks for it again.
 
 When `CORS_ORIGINS` is set, it also decides which `Origin` values may open `/ws`.
 

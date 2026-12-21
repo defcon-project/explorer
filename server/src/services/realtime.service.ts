@@ -19,6 +19,7 @@ import {
   type WsPongPayload,
   type WsSyncStatusPayload,
   type WsTxNewPayload,
+  type WsTxStatusPayload,
 } from '../types/realtime';
 
 const WS_PATH = '/ws';
@@ -137,6 +138,10 @@ export class RealtimeService {
 
   publishChainLock(payload: WsChainLockPayload): void {
     this.broadcast('chainlock:new', payload);
+  }
+
+  publishTxStatus(payload: WsTxStatusPayload): void {
+    this.broadcast('tx:status', payload);
   }
 
   getConnectionStats(): RealtimeConnectionStats {

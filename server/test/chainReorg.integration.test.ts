@@ -40,6 +40,8 @@ const RECIPIENT = 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf';
 const COIN = 100_000_000;
 const TIP = 6;
 const START_TIME = Math.floor(Date.now() / 1000) - 3_600;
+/** When the daemon took the old tip's payments back into its mempool. */
+const MEMPOOL_TIME = START_TIME + 3_000;
 
 type Branch = 'a' | 'b';
 const hashOf = (height: number, branch: Branch) => `${branch}${height.toString(16)}`.padStart(64, '0');
@@ -95,7 +97,15 @@ function rpcBlock(height: number, fork: number, tip: number) {
   };
 }
 
-/** The daemon with `tip` as its best block, on the chain that left the old one after `fork`. */
+/** What the daemon says of its chain; `daemonLocks` adds its newest ChainLock. */
+let daemonInfo: Record<string, unknown> = {};
+
+/**
+ * The daemon with `tip` as its best block, on the chain that left the old one after `fork`. It
+ * keeps a transaction index, as the explorer's own daemon does: it still finds the transactions of
+ * the blocks it replaced. Their coinbase and stake stay in those blocks; the payments are back in
+ * its mempool until a block of the new chain takes them in.
+ */
 function daemonAt(tip: number, fork = Number.POSITIVE_INFINITY) {
   const blocks = Array.from({ length: tip + 1 }, (_, height) => rpcBlock(height, fork, tip));
   vi.spyOn(rpcService, 'getBlockCount').mockResolvedValue(tip);
@@ -105,7 +115,57 @@ function daemonAt(tip: number, fork = Number.POSITIVE_INFINITY) {
     if (!block) throw new Error(`unknown block ${hash}`);
     return structuredClone(block);
   });
-  vi.spyOn(rpcService, 'getBlockchainInfo').mockResolvedValue({ moneysupply: 11_000_000_000, blocks: tip });
+  daemonInfo = { moneysupply: 11_000_000_000, blocks: tip };
+  vi.spyOn(rpcService, 'getBlockchainInfo').mockImplementation(async () => daemonInfo);
+
+  type PlayedTx = ReturnType<typeof rpcBlock>['tx'][number];
+  const heightOf = new Map<string, number>();
+  for (const block of blocks) for (const tx of block.tx) heightOf.set(tx.txid, block.height);
+  const inReplacedBlock = new Map<string, { tx: PlayedTx; blockhash: string }>();
+  const inMempool = new Map<string, PlayedTx>();
+  if (Number.isFinite(fork)) {
+    for (let height = fork + 1; height <= TIP; height += 1) {
+      const old = rpcBlock(height, Number.POSITIVE_INFINITY, TIP);
+      old.tx.forEach((tx, index) => {
+        if (heightOf.has(tx.txid)) return;
+        if (index < 2) inReplacedBlock.set(tx.txid, { tx, blockhash: old.hash });
+        else inMempool.set(tx.txid, tx);
+      });
+    }
+  }
+  // What the explorer asks the daemon directly: the newest ChainLock, and the transactions that
+  // open pages follow (DeFCoN Core v23.1.1: `gettxchainlocks`, `getislocks`).
+  vi.spyOn(rpcService, 'call').mockImplementation((async (method: string, params: unknown[] = []) => {
+    const ids = Array.isArray(params[0]) ? (params[0] as string[]) : [];
+    const id = String(params[0]);
+    switch (method) {
+      case 'getblockchaininfo': return daemonInfo;
+      case 'getblockhash': return blocks[params[0] as number].hash;
+      case 'getblock': {
+        const block = blocks.find((candidate) => candidate.hash === id);
+        if (!block) throw new Error(`RPC getblock: unknown block ${id}`);
+        return { ...block, tx: block.tx.map((tx) => tx.txid) };
+      }
+      case 'gettxchainlocks':
+        if (ids.includes(blocks[0].tx[0].txid)) throw new Error('RPC gettxchainlocks: The genesis block coinbase is not considered an ordinary transaction and cannot be retrieved');
+        // "mempool" is the daemon's word for everything it finds outside the blocks of its chain.
+        return ids.map((txid) => (heightOf.has(txid)
+          ? { height: heightOf.get(txid), chainlock: false, mempool: false }
+          : { height: -1, chainlock: false, mempool: inMempool.has(txid) || inReplacedBlock.has(txid) }));
+      case 'getislocks': return ids.map(() => 'None');
+      case 'getrawtransaction': {
+        const waiting = inMempool.get(id);
+        if (waiting) return structuredClone(waiting);
+        const replaced = inReplacedBlock.get(id);
+        if (replaced) return { ...structuredClone(replaced.tx), blockhash: replaced.blockhash, height: -1, confirmations: 0 };
+        throw new Error('RPC getrawtransaction: No such mempool or blockchain transaction');
+      }
+      case 'getmempoolentry':
+        if (!inMempool.has(id)) throw new Error('RPC getmempoolentry: Transaction not in mempool');
+        return { time: MEMPOOL_TIME, fees: { base: 1 }, instantlock: 'false' };
+      default: throw new Error(`RPC ${method} is not part of this test`);
+    }
+  }) as never);
 }
 
 /**
@@ -117,12 +177,8 @@ async function daemonLocks(height: number, branch: Branch, tip: number) {
     moneysupply: 11_000_000_000, blocks: tip,
     chainlock: { enabled: true, height, blockhash: hashOf(height, branch), time: START_TIME + height * 150, age_blocks: tip - height },
   };
-  vi.spyOn(rpcService, 'getBlockchainInfo').mockResolvedValue(info);
   // The background task asks the daemon itself, not the answer kept for other readers.
-  vi.spyOn(rpcService, 'call').mockImplementation((async (method: string) => {
-    if (method === 'getblockchaininfo') return info;
-    throw new Error(`RPC ${method} is not part of this test`);
-  }) as never);
+  daemonInfo = info;
   await chainLockService.refresh();
 }
 
@@ -187,7 +243,21 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
   // Every cached endpoint that answers with chain data. `sees` is what its answer says of the old tip.
   const OLD_TIP = hashOf(TIP, 'a');
   const OLD_STAKE = txidOf(`s${TIP}a`);
-  const DETAILS = [`/api/tx/${OLD_STAKE}`, `/api/tx/${txidOf('payment')}`, `/api/block/${OLD_TIP}`, `/api/search?q=${OLD_STAKE}`, `/api/search?q=${OLD_TIP}`];
+  const PAYMENT = `/api/tx/${txidOf('payment')}`;
+  const DETAILS = [`/api/tx/${OLD_STAKE}`, PAYMENT, `/api/block/${OLD_TIP}`, `/api/search?q=${OLD_STAKE}`, `/api/search?q=${OLD_TIP}`];
+  // What the old tip alone held. Its ordinary payment is not among them: the daemon has it back in its mempool.
+  const GONE = DETAILS.filter((path) => path !== PAYMENT);
+  /** The old tip's payment is answered as one that waits for a block, with nothing of the old block. */
+  async function paymentWaits() {
+    const { status, body, text } = await ask(PAYMENT);
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({
+      txid: txidOf('payment'), pending: true, confirmations: 0, totalValueOutSat: String(99 * COIN),
+      live: { state: 'mempool', firstSeenAt: MEMPOOL_TIME, instantLock: 'none-seen', stale: false },
+    });
+    for (const field of ['blockhash', 'blockheight', 'blocktime', 'chainLocked']) expect(body.data).not.toHaveProperty(field);
+    expect(text).not.toContain(OLD_TIP);
+  }
   const LISTS: Array<[string, string]> = [
     [`/api/block/${TIP}`, OLD_TIP],
     [`/api/block/${TIP}/txs`, OLD_STAKE],
@@ -220,7 +290,12 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
       throw new Error('TEST_POSE_MONGO_URI must name an isolated localhost test database');
     }
     // Own database, so it cannot collide with other integration suites that may run at the same time.
-    await mongoose.connect(`${baseUri}cr`, { serverSelectionTimeoutMS: 5000 });
+    // Mongoose takes a connection for lost when its last heartbeat is twenty seconds (two heartbeat
+    // intervals) old by the clock, and then holds back the calls that wait for a connection (the
+    // address rebuild's createCollection) until they time out. The first heartbeat comes ten
+    // seconds after connecting, so a run that ends sooner never sees this. The clock of these tests
+    // jumps a day at a time, so nothing here may wait for a connection that is already there.
+    await mongoose.connect(`${baseUri}cr`, { serverSelectionTimeoutMS: 5000, bufferCommands: false });
     await Promise.all([Block.init(), Transaction.init(), Address.init(), SyncState.init()]);
   });
   beforeEach(async () => {
@@ -262,7 +337,10 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
       await vi.waitFor(() => expect(rebuild.reached).toBe(true), DB_WAIT);
 
       // The old blocks are deleted and the new ones are not read yet.
-      for (const path of DETAILS) expect((await ask(path)).status, path).toBe(404);
+      for (const path of GONE) expect((await ask(path)).status, path).toBe(404);
+      await paymentWaits();
+      // The daemon already has the new tip: its stake is in a block, which the explorer does not hold yet.
+      expect((await ask(`/api/tx/${txidOf(`s${TIP}b`)}`)).body.data).toMatchObject({ pending: true, confirmations: 0, live: { state: 'mined', minedHeight: TIP } });
       for (const [path, old] of LISTS) expect((await ask(path)).text, path).not.toContain(old);
       expect((await ask(TOTALS[0])).body.pagination.total).toBe(fork + 1);
       expect((await ask(TOTALS[1])).body.pagination.total).toBe(2 * (fork + 1));
@@ -279,7 +357,9 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
     }
 
     expect(await SyncState.findOne({ key: 'main' }).lean()).toMatchObject({ lastSyncedHeight: TIP, addressRebuildRequired: false, error: null });
-    for (const path of [...DETAILS, `/api/search?q=${RECIPIENT}`]) expect((await ask(path)).status, path).toBe(404);
+    for (const path of [...GONE, `/api/search?q=${RECIPIENT}`]) expect((await ask(path)).status, path).toBe(404);
+    await paymentWaits();
+    expect((await ask(`/api/tx/${txidOf(`s${TIP}b`)}`)).body.data).toMatchObject({ blockhash: hashOf(TIP, 'b'), confirmations: 1 });
     expect((await ask(`/api/block/${hashOf(TIP, 'b')}`)).body.data.confirmations).toBe(1);
     expect((await getChainTip()).hash).toBe(hashOf(TIP, 'b'));
     expect((await ask('/api/dashboard/overview')).text).toContain(hashOf(TIP, 'b'));
@@ -344,19 +424,22 @@ describe.skipIf(!baseUri)('answers after the daemon replaced the last blocks, wi
     expect((await ask(`/api/block/${TIP + 1}`)).body.data).toMatchObject({ height: TIP + 1, chainLocked: true });
   }, DB_TEST_TIMEOUT);
 
-  it('a payment that the new chain takes in again is confirmed by its new block', async () => {
+  it('a payment that the new chain takes in again waits in between, and is confirmed by its new block', async () => {
     daemonAt(TIP);
     await syncService.sync();
-    const payment = `/api/tx/${txidOf('payment')}`;
-    expect((await ask(payment)).body.data).toMatchObject({ blockhash: OLD_TIP, confirmations: 1 });
+    expect((await ask(PAYMENT)).body.data).toMatchObject({ blockhash: OLD_TIP, confirmations: 1 });
 
     daemonAt(TIP, TIP - 1);
     await syncService.sync();
-    expect((await ask(payment)).status).toBe(404);
+    await paymentWaits();
 
     daemonAt(TIP + 1, TIP - 1);
     await syncService.sync();
-    expect((await ask(payment)).body.data).toMatchObject({ blockhash: hashOf(TIP + 1, 'b'), blockheight: TIP + 1, confirmations: 1 });
+    const confirmed = (await ask(PAYMENT)).body.data;
+    expect(confirmed).toMatchObject({ blockhash: hashOf(TIP + 1, 'b'), blockheight: TIP + 1, confirmations: 1 });
+    // What was seen of it while it waited stays with it.
+    expect(confirmed.live).toEqual({ firstSeenAt: MEMPOOL_TIME, instantLock: 'none-seen' });
+    expect(confirmed).not.toHaveProperty('pending');
   }, DB_TEST_TIMEOUT);
 
   it('a read that began before the rollback is neither joined nor kept', async () => {

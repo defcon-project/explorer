@@ -3,6 +3,7 @@ import request from 'supertest';
 import transactionsRoutes from '../src/routes/transactions.routes';
 import { Transaction } from '../src/models/Transaction';
 import * as chainTipService from '../src/services/chainTip.service';
+import { txWatchService } from '../src/services/txWatch.service';
 
 function mockFindOneQuery<T>(value: T | null) {
   return {
@@ -47,9 +48,12 @@ describe('transactions routes', () => {
       time: 1_700_000_100,
       hash: 'tip',
     });
+    // The node does not know it either (test/txWatch.routes.test.ts covers what the node can say).
+    const view = jest.spyOn(txWatchService, 'view').mockResolvedValue({ known: false, node: 'not-known' });
 
     const res = await request(app).get(`/api/tx/${txid}`);
 
+    expect(view).toHaveBeenCalledWith(txid);
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({
       success: false,

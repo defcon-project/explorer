@@ -70,7 +70,11 @@ export function skipCacheWhileAwaitingChainLock(
   res: { setHeader: (name: string, value: string) => void },
   rows: ReadonlyArray<{ chainLocked?: boolean }>
 ): void {
-  if (!rows.some((row) => row.chainLocked === false)) return;
+  if (rows.some((row) => row.chainLocked === false)) skipCache(res);
+}
+
+/** Replaces the route's own cache headers: no browser and no CDN may repeat this answer. */
+export function skipCache(res: { setHeader: (name: string, value: string) => void }): void {
   applyCachePolicyHeaders(res, 'no-store');
   // The route's own policy has already set these two, and a CDN reads them before Cache-Control.
   res.setHeader('CDN-Cache-Control', 'no-store');

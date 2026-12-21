@@ -7,6 +7,7 @@ import { addressPath, blockPath, txPath } from '../../utils/routes';
 import TimeText from '../ui/TimeText';
 import { formatSats, formatSatsAmount, toSats } from '../../utils/sats';
 import { buildTxIoTable, type TxIoRow } from './txDetailModel';
+import { waitingBlockFact } from './txLiveModel';
 import './txDetail.css';
 
 /** Every address is shortened the same way, so one address reads the same in every row. */
@@ -157,7 +158,7 @@ export default function TransactionDetail({ tx }: { tx: ChainRecord<TxView> }) {
         <div className="tx-fact">
           <dt>{tx.replaced ? 'Replaced block' : 'Block'}</dt>
           <dd>
-            {!hasHeight ? 'N/A' : tx.replaced ? (
+            {tx.pending ? waitingBlockFact(tx, formatNumber) : !hasHeight ? 'N/A' : tx.replaced ? (
               // Another block has this height now, so the number is not a link.
               `#${formatNumber(tx.blockheight)}`
             ) : (

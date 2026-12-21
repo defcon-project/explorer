@@ -7,6 +7,7 @@ export type RealtimeServerEventType =
   | 'block:new'
   | 'tx:new'
   | 'chainlock:new'
+  | 'tx:status'
   | 'error';
 
 export type RealtimeClientEventType = 'ping';
@@ -62,6 +63,14 @@ export interface WsChainLockPayload {
   hash: string;
 }
 
+/**
+ * The explorer's node changed what it says of a transaction somebody follows: it took it into its
+ * mempool, an InstantSend lock arrived, or it left the mempool. A page that shows it asks again.
+ */
+export interface WsTxStatusPayload {
+  txid: string;
+}
+
 export interface WsErrorPayload {
   code: string;
   message: string;
@@ -74,6 +83,7 @@ export type RealtimeServerEvent =
   | RealtimeEnvelope<'block:new', WsBlockNewPayload>
   | RealtimeEnvelope<'tx:new', WsTxNewPayload>
   | RealtimeEnvelope<'chainlock:new', WsChainLockPayload>
+  | RealtimeEnvelope<'tx:status', WsTxStatusPayload>
   | RealtimeEnvelope<'error', WsErrorPayload>;
 
 export interface WsPingPayload {

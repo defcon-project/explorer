@@ -59,7 +59,7 @@ type AutoRefreshContextValue = {
 
 const AutoRefreshContext = createContext<AutoRefreshContextValue | null>(null);
 
-const SERVER_EVENT_TYPES: RealtimeServerEventType[] = ['hello', 'pong', 'sync:status', 'block:new', 'tx:new', 'chainlock:new', 'error'];
+const SERVER_EVENT_TYPES: RealtimeServerEventType[] = ['hello', 'pong', 'sync:status', 'block:new', 'tx:new', 'chainlock:new', 'tx:status', 'error'];
 
 function isRealtimeEventType(value: string): value is RealtimeServerEventType {
   return (SERVER_EVENT_TYPES as string[]).includes(value);
@@ -289,6 +289,13 @@ export function AutoRefreshProvider({ children }: { children: ReactNode }) {
             chainLockRecheckTimer = null;
             refreshAwaitingChainLock();
           }, CHAINLOCK_RECHECK_MS);
+          return;
+        }
+
+        if (parsed.type === 'tx:status') {
+          // The node says something new of one followed transaction: only the page that shows it asks again.
+          const txid = parsed.data?.txid;
+          if (typeof txid === 'string' && txid) scheduleRealtimeRefresh('high', [['tx', txid]]);
           return;
         }
 

@@ -4,7 +4,9 @@ import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
 import { withTxChainLock } from '../services/chainLock.service';
-import { skipCacheWhileAwaitingChainLock, withCachePolicy } from '../middleware/cachePolicy';
+import { txWatchService } from '../services/txWatch.service';
+import { skipCache, skipCacheWhileAwaitingChainLock, withCachePolicy } from '../middleware/cachePolicy';
+import type { TxLiveContract } from '@defcon/shared';
 import { createChainCache } from '../utils/chainCache';
 import { normalizeTransactionAmounts } from '../utils/amounts';
 import {
@@ -41,14 +43,20 @@ const totalTxCountCache = createChainCache<'total', number>({ ttlMs: 15_000, max
 
 /**
  * The answer for a cached transaction: a copy, with the confirmations counted from the current
- * tip and the ChainLock state of its block at this moment. If the tip cannot be read, the height
- * the transaction was cached with stands in, so a database outage still gets the last known answer.
+ * tip, the ChainLock state of its block at this moment, and what the explorer saw of it while it
+ * waited for a block. If the tip cannot be read, the height the transaction was cached with stands
+ * in, so a database outage still gets the last known answer.
  */
 async function txDetailPayload(
+  txid: string,
   entry: TxDetailEntry
-): Promise<{ success: true; data: TxDetail & { chainLocked?: boolean } }> {
+): Promise<{ success: true; data: TxDetail & { chainLocked?: boolean; live?: TxLiveContract } }> {
   const bestHeight = await getChainTip().then((tip) => tip.height, () => entry.bestHeight);
-  return { success: true, data: withTxConfirmations(withTxChainLock(entry.tx), bestHeight) };
+  const data: TxDetail & { chainLocked?: boolean; live?: TxLiveContract } =
+    withTxConfirmations(withTxChainLock(entry.tx), bestHeight);
+  const live = txWatchService.observed(txid);
+  if (live) data.live = live;
+  return { success: true, data };
 }
 
 function getTotalTxCount(): Promise<number> {
@@ -231,11 +239,16 @@ router.get('/:txid', withCachePolicy('short'), async (req: Request, res: Respons
       return tx ? { tx: normalizeTransactionAmounts(tx), bestHeight: tip.height } : null;
     });
     if (!entry) {
+      // Not in a block the explorer holds. What the node says of it changes within seconds, so
+      // neither answer may be repeated by a browser or a CDN.
+      skipCache(res);
+      const live = await txWatchService.view(txid);
+      if (live.known) return res.json({ success: true, data: live.tx });
       return res
         .status(404)
-        .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found' } });
+        .json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found', node: live.node } });
     }
-    const payload = await txDetailPayload(entry);
+    const payload = await txDetailPayload(txid, entry);
     skipCacheWhileAwaitingChainLock(res, [payload.data]);
     return res.json(payload);
   } catch (error) {

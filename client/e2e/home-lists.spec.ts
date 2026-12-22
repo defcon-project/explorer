@@ -21,6 +21,8 @@ const BLOCKS = Array.from({ length: 10 }, (_, n) =>
 
 const marker = { value: 0, scriptPubKey: { type: 'nonstandard', addresses: [] } };
 const pay = (value: number, address: string) => ({ value, scriptPubKey: { type: 'pubkeyhash', addresses: [address] } });
+/** An output as the current server sends it: with the exact amount in satoshis. */
+const paySat = (valueSat: string, address: string) => ({ ...pay(Number(valueSat) / 1e8, address), valueSat });
 const txid = (label: string, n: number) => `${label}${n}`.padStart(64, '0');
 const reward = (n: number) => ({
   txid: txid('cb', n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 10_000,
@@ -94,6 +96,62 @@ test('each latest transaction carries the same label as the transaction page @sm
   await expect(rows.nth(1).locator('.latest-kind')).toHaveText('Stake');
   await expect(rows.nth(2).locator('.latest-kind')).toHaveText('Transfer');
   await expect(txList(page)).not.toContainText('Block Reward');
+});
+
+test('a transfer shows its largest output and what its other outputs add up to, not their sum @smoke', async ({ page }) => {
+  // The live transaction a2dba44f…cfe5e3 (block 191,663): 1,000,000 DFCN to one address, the change of
+  // 110,726.63999696 DFCN to a new one. The row used to show the sum, 1,110,726.63999696 DFCN.
+  const payment = {
+    ...transfer(0), txid: txid('pay', 0), totalValueOut: 1_110_726.63999696,
+    vout: [paySat('11072663999696', MINER), paySat('100000000000000', PAYEE)],
+  };
+  const single = { ...transfer(1), txid: txid('one', 1), totalValueOut: 40, vout: [paySat('4000000000', MINER)] };
+  // An output without an amount: the row cannot name the largest, so it shows the total the server sent.
+  const unknown = { ...transfer(2), txid: txid('unk', 2), totalValueOut: 77.5, vout: [paySat('4000000000', MINER), { scriptPubKey: { type: 'pubkeyhash', addresses: [PAYEE] } }] };
+  // A reward and a stake that pay two outputs each: their rows keep the sum.
+  const rewardOfTwo = { ...reward(0), vout: [marker, pay(5_500, PAYEE), pay(4_500, STAKER)] };
+  const stakeOfTwo = { ...stake(0), vout: [marker, pay(15_000, STAKER), pay(10_500, STAKER)] };
+  await page.clock.setFixedTime(new Date(NOW * 1000));
+  await stubApi(page, {
+    '/api/dashboard/overview': { success: true, data: { stats: {}, blocks: BLOCKS, txs: [payment, rewardOfTwo, stakeOfTwo, ...TXS.slice(2)], transfers: [payment, single, unknown, ...TRANSFERS.slice(3)] } },
+    '/api/market': { success: true, data: { available: true, source: 'qutrade', freshness: 'fresh', ageSeconds: 30, price: { usd: 0.000008052, btc: null, change24h: null, volume24h: null, marketCap: null }, exchange: 'Qutrade', pair: 'DFCN/USDT' } },
+  });
+  await page.goto('/');
+  const rows = txList(page).locator('.latest-item');
+  await expect(rows).toHaveCount(10);
+
+  const first = rows.nth(0);
+  await expect(first.locator('.latest-amount')).toHaveText('1,000,000 DFCN');
+  await expect(first.locator('.latest-other-outputs')).toHaveText('+110,726.64 in 1 other output');
+  await expect(first.locator('.latest-item-value')).toHaveAttribute('title', /^Largest output: 1,000,000 DFCN\. 1 other output: 110,726\.63999696 DFCN\. All outputs: 1,110,726\.63999696 DFCN\. /);
+  await expect(first).not.toContainText('1,110,726');
+  // That line takes the place of the value in dollars: the row keeps its two lines.
+  await expect(first.locator('.latest-size')).toHaveCount(1);
+  await expect(first).not.toContainText('$');
+
+  // One output: the amount, and its value in dollars where the other outputs would be.
+  const second = rows.nth(1);
+  await expect(second.locator('.latest-amount')).toHaveText('40 DFCN');
+  await expect(second.locator('.latest-other-outputs')).toHaveCount(0);
+  await expect(second.locator('.latest-size')).toHaveText('~ $0.0003221');
+  await expect(second.locator('.latest-item-value')).not.toHaveAttribute('title');
+
+  const third = rows.nth(2);
+  await expect(third.locator('.latest-amount')).toHaveText('77.5 DFCN');
+  await expect(third.locator('.latest-other-outputs')).toHaveCount(0);
+
+  // The same row among all transactions.
+  await viewButton(page, 'All').click();
+  await expect(rows.nth(0).locator('.latest-kind')).toHaveText('Transfer');
+  await expect(rows.nth(0).locator('.latest-amount')).toHaveText('1,000,000 DFCN');
+  await expect(rows.nth(0).locator('.latest-other-outputs')).toHaveText('+110,726.64 in 1 other output');
+  // A reward and a stake keep their total.
+  await expect(rows.nth(1).locator('.latest-kind')).toHaveText('Reward');
+  await expect(rows.nth(1).locator('.latest-amount')).toHaveText('10,000 DFCN');
+  await expect(rows.nth(2).locator('.latest-kind')).toHaveText('Stake');
+  await expect(rows.nth(2).locator('.latest-amount')).toHaveText('25,500 DFCN');
+  // Three transfers are among the ten rows: only those carry the line about other outputs.
+  await expect(txList(page).locator('.latest-other-outputs')).toHaveCount(3);
 });
 
 test('the two lists show the same number of rows, in both views @smoke', async ({ page }) => {
@@ -187,7 +245,7 @@ test('on a phone the amount of each latest transaction stays visible, and both c
   await blockList(page).locator('.latest-item-trigger').first().click();
   const amount = txList(page).locator('.latest-item').first().locator('.latest-amount');
   await expect(amount).toBeVisible();
-  await expect(amount).toHaveText('99.9 DFCN');
+  await expect(amount).toHaveText('59.9 DFCN');
 
   // Element geometry, not page scroll width: the list section clips what overflows it.
   const right = async (locator: ReturnType<Page['locator']>) => {
@@ -213,8 +271,10 @@ for (const width of [360, 390]) {
   test(`on a ${width} px phone a long amount takes its own line, and the transaction id keeps its room @smoke`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     // Transfers of millions, to the satoshi, are common; a short amount stays beside its transaction.
-    const long = { ...transfer(0), totalValueOut: 1_070_236.58999809 };
-    await openHome(page, { transfers: [long, ...TRANSFERS.slice(1)] });
+    // Its other outputs make the longest line a row is likely to carry under the amount.
+    const long = { ...transfer(0), totalValueOut: 13_070_224.70999809, vout: [pay(1_070_236.58999809, MINER), ...Array.from({ length: 12 }, () => pay(999_999.01, SENDER))] };
+    const single = { ...transfer(576), totalValueOut: 59.9, vout: [pay(59.9, MINER)] };
+    await openHome(page, { transfers: [long, single, ...TRANSFERS.slice(2)] });
     const rows = txList(page).locator('.latest-item');
     const box = async (locator: Locator) => {
       const found = await locator.boundingBox();
@@ -233,11 +293,29 @@ for (const width of [360, 390]) {
     // "Block #…" stays on one line.
     const block = await box(first.locator('.latest-item-secondary span').first());
     expect(block.height).toBeLessThan(24);
+    // So does the line about the other outputs, inside the card.
+    await expect(first.locator('.latest-other-outputs')).toHaveText('+11,999,988.12 in 12 other outputs');
+    const others = await box(first.locator('.latest-other-outputs'));
+    expect(others.height).toBeLessThan(24);
+    expect(others.x).toBeGreaterThanOrEqual(card.x);
+    expect(others.x + others.width).toBeLessThanOrEqual(card.x + card.width);
 
     const short = rows.nth(1);
-    await expect(short.locator('.latest-amount')).toHaveText('99.9 DFCN');
+    await expect(short.locator('.latest-amount')).toHaveText('59.9 DFCN');
+    await expect(short.locator('.latest-other-outputs')).toHaveCount(0);
     const [shortAmount, shortInfo] = await Promise.all([box(short.locator('.latest-amount')), box(short.locator('.latest-item-info'))]);
     expect(shortAmount.y).toBeLessThan(shortInfo.y + shortInfo.height);
+
+    // A short amount with another output: that line is longer than the amount, and on the narrowest
+    // phone it takes the amount under the transaction with it. It stays one line inside the card.
+    const two = rows.nth(2);
+    await expect(two.locator('.latest-amount')).toHaveText('59.9 DFCN');
+    await expect(two.locator('.latest-other-outputs')).toHaveText('+40 in 1 other output');
+    const [twoOthers, twoHash] = await Promise.all([box(two.locator('.latest-other-outputs')), box(two.locator('.hash'))]);
+    expect(twoOthers.height).toBeLessThan(24);
+    expect(twoOthers.x).toBeGreaterThanOrEqual(card.x);
+    expect(twoOthers.x + twoOthers.width).toBeLessThanOrEqual(card.x + card.width);
+    expect(twoHash.width).toBeGreaterThanOrEqual(40);
   });
 }
 
@@ -260,6 +338,11 @@ test('the blocks page names each block\'s producer, not the masternode it paid @
 // A transaction row is naturally taller than a block row, because of its badge, and a long donation
 // is the widest thing it can carry.
 const DONATION = { ...transfer(6), isDonation: true, donationAmount: 123_456_789.12, totalValueOut: 123_456_889.02 };
+// A transfer with a long amount and the longest line a row is likely to carry under it.
+const WIDE = {
+  ...transfer(2), txid: txid('wide', 2), totalValueOut: 135_456_777.24345678,
+  vout: [paySat('12345678912345678', MINER), ...Array.from({ length: 12 }, () => paySat('99999901000000', SENDER))],
+};
 
 const measure = (rows: Locator) => rows.evaluateAll((els) => els.map((el) => {
   const { left, top, bottom } = el.getBoundingClientRect();
@@ -269,13 +352,18 @@ const measure = (rows: Locator) => rows.evaluateAll((els) => els.map((el) => {
 for (const [width, view] of [[1121, 'Transfers'], [1280, 'Transfers'], [1280, 'All'], [1920, 'Transfers']] as const) {
   test(`side by side at ${width} px, the two latest lists are level from the header to the last row, with ${view} @smoke`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await openHome(page, { txs: [...TXS.slice(0, 8), DONATION, TXS[9]], transfers: [...TRANSFERS.slice(0, 8), DONATION, TRANSFERS[9]] });
+    await openHome(page, {
+      txs: [...TXS.slice(0, 2), WIDE, ...TXS.slice(3, 8), DONATION, TXS[9]],
+      transfers: [...TRANSFERS.slice(0, 2), WIDE, ...TRANSFERS.slice(3, 8), DONATION, TRANSFERS[9]],
+    });
     if (view === 'All') await viewButton(page, 'All').click();
     await page.evaluate(() => document.fonts.ready);
     const blockRows = blockList(page).locator('.latest-item-shell');
     const txRows = txList(page).locator('.latest-item');
     await expect(txRows).toHaveCount(10);
     await expect(txRows.nth(8)).toContainText('Donated 123,456,789.12 DFCN');
+    await expect(txRows.nth(2).locator('.latest-amount')).toHaveText('123,456,789.12345678 DFCN');
+    await expect(txRows.nth(2).locator('.latest-other-outputs')).toHaveText('+11,999,988.12 in 12 other outputs');
     await blockList(page).scrollIntoViewIfNeeded();
 
     const blocks = [...(await measure(blockList(page).locator('.card-header'))), ...(await measure(blockRows))];

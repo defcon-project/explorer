@@ -289,6 +289,39 @@ export function isTransferTx(tx: TxView): boolean {
   return !paysOnlyItsInputs;
 }
 
+/** The largest output of a transaction, and what its other outputs add up to. */
+export interface OutputSplit {
+  largestSat: bigint;
+  /** The other outputs worth something, added up; zero when there is none. */
+  othersSat: bigint;
+  otherCount: number;
+}
+
+/**
+ * What a list row shows for a transfer. The chain does not mark change, and a wallet usually sends
+ * it to a new address, so no rule tells which output paid someone else: the row shows the largest
+ * output and says how much the others are, instead of the sum of all of them. Outputs worth nothing
+ * (a note, a marker) are not counted.
+ *
+ * Null without outputs, when none is worth anything, or when one has no known amount: a part of an
+ * unknown whole would mislead.
+ */
+export function splitOutputs(tx: TxView): OutputSplit | null {
+  const amounts = getVoutList(tx).map(getSats);
+  let largestSat = ZERO;
+  let totalSat = ZERO;
+  let paid = 0;
+  for (const amount of amounts) {
+    if (amount == null) return null;
+    if (amount === ZERO) continue;
+    paid += 1;
+    totalSat += amount;
+    if (amount > largestSat) largestSat = amount;
+  }
+  if (paid === 0) return null;
+  return { largestSat, othersSat: totalSat - largestSat, otherCount: paid - 1 };
+}
+
 /** Which way an address's balance went; "flat" also when that is not known. */
 export function netDirection(netSat: bigint | null): 'positive' | 'negative' | 'flat' {
   if (netSat == null || netSat === ZERO) return 'flat';

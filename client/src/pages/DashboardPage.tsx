@@ -24,7 +24,9 @@ import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useNearViewport } from '../hooks/useNearViewport';
 import type { DashboardBlockView, DashboardTxView, TxListItemView, TxView } from '../types/api';
-import { classifyTransaction, isTransferTx } from '../components/flow/flowModel';
+import { classifyTransaction, isTransferTx, splitOutputs } from '../components/flow/flowModel';
+import { otherOutputsText, transferRowTitle } from '../components/dashboard/transferRowModel';
+import { formatSats } from '../utils/sats';
 import ChainLockBadge from '../components/ui/ChainLockBadge';
 import FilterChips, { type FilterChipOption } from '../components/ui/FilterChips';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
@@ -601,6 +603,11 @@ export default function DashboardPage() {
             ) : (
               listedTxs.map((tx) => {
                 const kind = classifyListedTx(tx);
+                // A transfer shows its largest output and how much its other outputs are, not their sum:
+                // the sum counts the change, which the chain does not mark.
+                const donated = tx.isDonation === true && (tx.donationAmount || 0) > 0;
+                const split = kind.kind === 'transfer' && !donated ? splitOutputs(tx as unknown as TxView) : null;
+                const otherOutputs = split ? otherOutputsText(split) : null;
                 return (
                 <Link to={txPath(tx.txid)} key={tx.txid} className="latest-item">
                   <div className="latest-item-icon tx-icon">
@@ -617,8 +624,8 @@ export default function DashboardPage() {
                       <span className="latest-time">{formatAge(tx.blocktime)}</span>
                     </div>
                   </div>
-                  <div className="latest-item-value">
-                    {tx.isDonation && (tx.donationAmount || 0) > 0 ? (
+                  <div className="latest-item-value" title={(split && transferRowTitle(split)) ?? undefined}>
+                    {donated ? (
                       <>
                         <span className="latest-amount latest-donate-amount">
                           Donated {formatCoin(tx.donationAmount || 0)} DFCN
@@ -629,6 +636,17 @@ export default function DashboardPage() {
                       <>
                         <span className="badge">Protocol TX</span>
                         <span className="latest-size">No coin transfer</span>
+                      </>
+                    ) : split ? (
+                      <>
+                        <span className="latest-amount">{formatSats(split.largestSat)} DFCN</span>
+                        {otherOutputs ? (
+                          <span className="latest-size latest-other-outputs">{otherOutputs}</span>
+                        ) : (
+                          <span className="latest-size">
+                            {priceUsd != null ? `~ $${formatSmallPrice((Number(split.largestSat) / 1e8) * priceUsd, 4)}` : null}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <>

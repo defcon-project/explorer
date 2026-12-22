@@ -191,9 +191,12 @@ export type DashboardTxView = Pick<
 > & {
   /** 3 for the special transactions, a masternode's provider transactions among them; absent from older servers. */
   version?: number;
-  /** What tells a stake from a transfer: the inputs' addresses, the outputs' values, types and first address. */
+  /**
+   * What tells a stake from a transfer: the inputs' addresses, the outputs' values, types and first address.
+   * A transfer's row also shows its largest output from here; `valueSat` is the exact amount in satoshis.
+   */
   vin?: Array<{ address?: string }>;
-  vout?: Array<{ value?: number; scriptPubKey?: { type?: string; addresses?: string[] } }>;
+  vout?: Array<{ value?: number; valueSat?: string; scriptPubKey?: { type?: string; addresses?: string[] } }>;
 };
 
 export type StatsView = StatsDataContract;

@@ -200,11 +200,17 @@ kind. Left out of `transfers`:
   registration that creates its collateral there does, is listed;
 - a transaction stored without the script of its first output, because nothing then tells it from a stake.
 
-An ordinary transaction to its sender's own address is listed. The amount shown is the whole output of the
-transaction, change included: the change often goes to a new address, so the chain does not show which part
-went to someone else. Before 2026-12 the list held other transactions too, and only from the latest 200 that
-were not block rewards. The server reads it from a partial index of the transactions (`transfer_candidates`),
-which MongoDB builds when the server first starts with this version.
+An ordinary transaction to its sender's own address is listed. Before 2026-12 the list held other transactions
+too, and only from the latest 200 that were not block rewards. The server reads it from a partial index of the
+transactions (`transfer_candidates`), which MongoDB builds when the server first starts with this version.
+
+The amount the home page shows for a transfer is its largest output; under it the page says what the other
+outputs add up to and how many there are ("+110,726.64 in 1 other output"), and the exact figures are in the
+row's tooltip. The change often goes to a new address, so the chain does not show which output paid someone
+else: when a small payment is made from a large coin, the largest output is the change and the payment is the
+amount under it. The API is unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount
+is in `vout`. When an output's amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and
+the other lists and pages still show the sum of all outputs.
 
 ### Outputs of several addresses
 

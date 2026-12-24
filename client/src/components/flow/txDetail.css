@@ -257,6 +257,15 @@
   transform: rotate(90deg);
 }
 
+.tx-special-summary {
+  max-width: 75ch;
+  margin: 0 0 1rem;
+}
+
+.tx-special .copy-button {
+  margin-left: 0.5rem;
+}
+
 .tx-technical-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

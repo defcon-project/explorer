@@ -253,7 +253,8 @@ export const openApiDocument: OpenApiDocument = {
         tags: ['Transactions'],
         summary: 'Single transaction by txid',
         description:
-          'A transaction in a block, or one that waits for a block: the latter comes with pending: true, without block fields, and with live (what the node last reported of it). See docs/api.md, "Transactions that wait for a block".',
+          'A transaction in a block, or one that waits for a block: the latter comes with pending: true, without block fields, and with live (what the node last reported of it). See docs/api.md, "Transactions that wait for a block". ' +
+          'A special transaction says what it does in special: see "Special transactions" there.',
         parameters: [{ $ref: '#/components/parameters/Txid' }],
         responses: {
           200: OpenApiResponses.ok,

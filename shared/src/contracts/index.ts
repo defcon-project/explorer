@@ -1,6 +1,7 @@
 export * from './api';
 export * from './chainLock';
 export * from './txLive';
+export * from './specialTx';
 export * from './masternodes';
 export * from './nodeMonitoring';
 export * from './pose';

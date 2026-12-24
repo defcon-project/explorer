@@ -307,6 +307,29 @@ has replaced in the same way; those come with their old block and are not shown 
 one does not find a transaction once a block holds it: until the explorer has read that block, a transaction
 that was followed while it waited is `left-mempool`, and any other is answered with `404`.
 
+### Special transactions
+
+`GET /api/tx/{txid}` says what a special transaction does. `txType` is DeFCoN Core's number for its type (0 is
+an ordinary transaction), and `special` has the public fields of these types, told apart by `kind`:
+
+| `txType` | `kind` | Fields besides `kind` |
+|---|---|---|
+| 1 | `register` | `proTxHash`, `service`, `collateral` (`txid`, `vout`), `ownerAddress`, `votingAddress`, `payoutAddress`, `operatorReward` (percent of each payout) |
+| 2 | `update-service` | `proTxHash`, `service`, `operatorPayoutAddress` |
+| 3 | `update-registrar` | `proTxHash`, `operatorKey`, `votingAddress`, `payoutAddress`; all are named, also those that stay the same |
+| 4 | `revoke` | `proTxHash`, `reason` (`not-given`, `end-of-service`, `compromised-keys`, `change-of-keys`) |
+| 5 | `coinbase` | `height`, `chainLockHeight` (the block of the ChainLock it carries) |
+| 6 | `quorum-commitment` | `quorumType`, `quorumHash` (the block its members were chosen at), `members`, `validMembers`, `signers` |
+
+`proTxHash` names the masternode. A field is `null` when the transaction does not name it. A quorum commitment
+with 0 `validMembers` and 0 `signers` is an empty one: the quorum's key was not ready for that block, and a later
+block can still bring it. `special` is left out for an ordinary transaction, for any other type, and when the
+daemon's answer cannot be read. Transaction lists carry neither field.
+
+Both are stored with each new block. A transaction that was indexed before that is read from the daemon when it
+is opened: once, then kept in memory, at most four at a time. The request waits up to two seconds for it. Without
+an answer both fields are left out, and that transaction is asked for again after a minute at the earliest.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`

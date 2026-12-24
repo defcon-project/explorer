@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { HiOutlineArrowRight, HiStar } from 'react-icons/hi2';
 import { fetchMasternodes } from '../../services/api';
+import { useNow } from '../../hooks/useNow';
 import { usePageVisibility } from '../../hooks/usePageVisibility';
+import { usePaymentQueue } from '../../hooks/usePaymentQueue';
 import { formatNumber, truncateHash } from '../../utils/formatters';
 import { masternodePath } from '../../utils/routes';
 import { statusName, statusTone } from '../../pages/masternodes/nodeEvents';
+import { aheadText, dayAndClock, isOutdated, payoutOf, roundedExpected, windowText, zoneName, type PageQueue } from '../payouts/payoutModel';
 import StatePanel from '../ui/StatePanel';
 import TimeText from '../ui/TimeText';
 import { BAND_MAX_ITEMS, starredNodes, statusCounts, type StarredNode } from './myMasternodesModel';
@@ -32,6 +35,23 @@ function StatusBadge({ node }: { node: StarredNode }) {
   return <span className={`badge ${statusTone(node.status)}`.trim()}>{statusName(node.status)}</span>;
 }
 
+/** The expected time of the node's next reward, in the visitor's own zone; nothing while it is not known. */
+function NextReward({ node, queue, nowMs }: { node: StarredNode; queue: PageQueue | undefined; nowMs: number }) {
+  const payout = node.state === 'listed' ? payoutOf(queue, node.proTxHash, nowMs) : null;
+  if (!queue || payout?.kind !== 'queued') return null;
+  const ahead = aheadText(payout.expectedMs - nowMs);
+  const from = isOutdated(queue) ? `, by the payment order of block #${formatNumber(queue.height - queue.behind)}` : '';
+  return (
+    <span
+      className={`my-mn-next${payout.blocksAway <= 5 ? ' is-soon' : ''}`}
+      title={`Block #${formatNumber(payout.height)}, most likely ${windowText(payout.earliestMs, payout.latestMs, nowMs)} your time (${zoneName()})${from}`}
+    >
+      Next reward <strong>≈ {dayAndClock(roundedExpected(payout.expectedMs, nowMs), nowMs)}</strong>
+      <span className="my-mn-ahead">{ahead === 'any moment' ? ahead : `in ${ahead}`}</span>
+    </span>
+  );
+}
+
 interface MyMasternodesBandProps {
   /** The visitor's starred proTxHashes (lower case); the page shows the band only when there is one. */
   favorites: readonly string[];
@@ -54,7 +74,13 @@ export default function MyMasternodesBand({ favorites, persistent }: MyMasternod
     refetchInterval: isPageVisible ? 90_000 : false,
   });
   const listNodes = Array.isArray(snapshotQuery.data?.nodes) ? snapshotQuery.data.nodes : null;
-  const nodes = useMemo(() => starredNodes(favorites, listNodes), [favorites, listNodes]);
+  const { queue } = usePaymentQueue();
+  const nowMs = useNow(30_000);
+  const nextHeights = useMemo(
+    () => new Map((queue?.entries ?? []).flatMap((entry) => (entry.nextHeight == null ? [] : [[entry.proTxHash, entry.nextHeight] as const]))),
+    [queue],
+  );
+  const nodes = useMemo(() => starredNodes(favorites, listNodes, nextHeights), [favorites, listNodes, nextHeights]);
   const shown = nodes.slice(0, BAND_MAX_ITEMS);
   const hidden = nodes.length - shown.length;
   const counts = listNodes ? statusCounts(nodes, statusLabel) : [];
@@ -86,10 +112,13 @@ export default function MyMasternodesBand({ favorites, persistent }: MyMasternod
           {shown.map((node) => (
             <li key={node.proTxHash}>
               <Link to={masternodePath(node.proTxHash)} className="my-mn-item" title={node.proTxHash}>
-                <span className="my-mn-service mono">
-                  {node.state === 'listed' ? node.service : truncateHash(node.proTxHash, 6)}
+                <span className="my-mn-line">
+                  <span className="my-mn-service mono">
+                    {node.state === 'listed' ? node.service : truncateHash(node.proTxHash, 6)}
+                  </span>
+                  <StatusBadge node={node} />
                 </span>
-                <StatusBadge node={node} />
+                <NextReward node={node} queue={queue} nowMs={nowMs} />
               </Link>
             </li>
           ))}

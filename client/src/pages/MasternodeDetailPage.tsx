@@ -5,6 +5,7 @@ import { HiOutlineServerStack } from 'react-icons/hi2';
 import { fetchActiveMasternodeVersions } from '../services/api';
 import { fetchMasternodeDetail, fetchMasternodeNodeEvents } from '../services/validatedApi';
 import type { MasternodeDetailView } from '../types/api';
+import NextRewardCard from '../components/payouts/NextRewardCard';
 import CopyButton from '../components/ui/CopyButton';
 import FavoriteButton from '../components/ui/FavoriteButton';
 import StatePanel from '../components/ui/StatePanel';
@@ -237,6 +238,8 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
           <p className="mnd-note">This browser does not allow saving here, so your stars are kept only until the page is reloaded or closed.</p>
         )}
       </div>
+
+      <NextRewardCard proTxHash={proTxHash} />
 
       <div className="mnd-grid">
         <section className="card mnd-card" aria-labelledby="mnd-identity-title">

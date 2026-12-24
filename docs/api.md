@@ -103,6 +103,36 @@ built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays th
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
 
+### When a masternode is paid
+
+DeFCoN Core pays one masternode per block, in a fixed order: of those not banned, the one whose last
+payment is the lowest block. A masternode that came back from a PoSe ban counts from its return when that is
+later, and one that was never paid from its registration. `GET /api/v1/masternodes/payment-queue` gives
+that order for the whole list, rebuilt from the daemon's `protx list` at the explorer's newest block. The
+daemon is asked once per block, whatever the number of visitors.
+
+- `height`, `blockTime`: the block the order belongs to, and its time. While the daemon does not answer, the
+  last order stands in for up to 30 minutes: `height` then stays behind the explorer's newest block, and the
+  pages say so. `reward` is what the next block pays, and `queueLength` how many masternodes are in line.
+- Each of `entries` has the `proTxHash`, `lastPaidHeight` (0: never paid; null: not known), `lastPaidAt`
+  and `nextHeight`, the block that will pay it. The first in line is paid by block `height + 1`.
+- `state` is `queued`, `banned`, `suspended` (its reward is withheld) or `unknown`. Only a queued
+  masternode has a `nextHeight`. If one masternode in line cannot be placed, because the daemon left out a
+  value or it is of a type with a rule of its own, every one in line is `unknown` and `queueLength` is null.
+
+The block holds until the list changes: a ban ahead of a masternode brings it one block forward, and a new one,
+or one back from a PoSe ban, joins at the end. Checked on 2026-12-23 against the last 500 blocks: from one block to a whole
+round of 182 ahead, all 3 812 predictions named the masternode that was paid. No masternode was banned or
+came back in that time. The clock is less certain. The pages expect a block every 150 seconds and show a
+window around the time, from 6 minutes before to 9 after for the next block, up to 20 before and 30 after
+for a far one; over the last 6 000 blocks the real time was inside it in 93 to 98 of 100 cases, depending on
+the distance. The times on the pages are in the visitor's own zone, which the browser knows; the server
+never learns it.
+
+`GET /api/v1/masternodes/:id` takes `queuePosition` and `nextPayoutEta` (seconds from now) from the same
+order, counted from the explorer's newest block. Both are null when the place is not known, or not known
+within two seconds. Before, they followed the order of registration, which is not how the network pays.
+
 ### The last 24 hours in `/api/stats`
 
 `txCount24h`, `blockCount24h` and the two amounts below cover the last 24 hours to the second. `flow24h`

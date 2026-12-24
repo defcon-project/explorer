@@ -1,4 +1,4 @@
-import type { ActiveMasternodeVersionsView, MasternodesView } from '../../types/api';
+import type { ActiveMasternodeVersionsView, MasternodesView, PaymentEntryView, PaymentQueueView } from '../../types/api';
 import { serviceText } from './serviceText';
 
 // The full snapshot (`/api/masternodes`) carries proTxHash and the payout address; the paged list does not.
@@ -6,7 +6,7 @@ type MasternodeNode = MasternodesView['nodes'][number];
 type VersionNode = ActiveMasternodeVersionsView['nodes'][number];
 
 export type StatusFilter = 'all' | 'enabled' | 'pose_penalty';
-export type SortKey = 'service' | 'status' | 'version' | 'country' | 'provider' | 'payout';
+export type SortKey = 'service' | 'status' | 'version' | 'country' | 'provider' | 'payout' | 'paid' | 'next';
 export type SortDirection = 'asc' | 'desc';
 
 export interface TableState {
@@ -36,10 +36,12 @@ export interface MasternodeRow {
   versionState: 'fresh' | 'stale' | 'unknown';
   ipKey: number[] | null;
   port: number | null;
+  /** Its last and next payment; null when the payment order does not list it or is not available. */
+  payment: PaymentEntryView | null;
 }
 
 export const PAGE_SIZE = 50;
-const SORT_KEYS: SortKey[] = ['service', 'status', 'version', 'country', 'provider', 'payout'];
+const SORT_KEYS: SortKey[] = ['service', 'status', 'version', 'country', 'provider', 'payout', 'paid', 'next'];
 const STATUS_FILTERS: StatusFilter[] = ['all', 'enabled', 'pose_penalty'];
 export const DEFAULT_STATE: TableState = { q: '', status: 'all', version: '', sort: 'service', dir: 'asc', page: 1, mine: false };
 export const UNKNOWN_VERSION = 'unknown';
@@ -66,9 +68,15 @@ function ipv4Key(ip: string | null | undefined): number[] | null {
 /**
  * Active masternodes (ENABLED and POSE_PENALTY) with their last-known version. Without a version
  * snapshot, or without a matching registration in it, the version is unknown: never matched by IP.
+ * The payments come from the payment order, matched by proTxHash.
  */
-export function buildRows(nodes: MasternodeNode[], versions: VersionNode[] | null | undefined): MasternodeRow[] {
+export function buildRows(
+  nodes: MasternodeNode[],
+  versions: VersionNode[] | null | undefined,
+  queue?: Pick<PaymentQueueView, 'entries'> | null,
+): MasternodeRow[] {
   const versionByKey = new Map((versions ?? []).map((node) => [node.id, node]));
+  const paymentByProTx = new Map((queue?.entries ?? []).map((entry) => [entry.proTxHash, entry]));
   const rows: MasternodeRow[] = [];
   for (const node of nodes) {
     const status = activeStatus(node.status);
@@ -88,6 +96,7 @@ export function buildRows(nodes: MasternodeNode[], versions: VersionNode[] | nul
       versionState: version?.walletVersion ? version.versionState : 'unknown',
       ipKey: ipv4Key(node.ip),
       port: node.port,
+      payment: (node.proTxHash && paymentByProTx.get(node.proTxHash.toLowerCase())) || null,
     });
   }
   return rows;
@@ -176,6 +185,10 @@ function compareBy(key: SortKey, a: MasternodeRow, b: MasternodeRow): number {
       return text(a.provider).localeCompare(text(b.provider));
     case 'payout':
       return text(a.payoutAddress).localeCompare(text(b.payoutAddress));
+    case 'paid':
+      return (a.payment?.lastPaidHeight ?? 0) - (b.payment?.lastPaidHeight ?? 0);
+    case 'next':
+      return (a.payment?.nextHeight ?? 0) - (b.payment?.nextHeight ?? 0);
   }
 }
 
@@ -184,6 +197,8 @@ function isMissing(key: SortKey, row: MasternodeRow): boolean {
   if (key === 'payout') return !row.payoutAddress;
   if (key === 'country') return !row.countryName;
   if (key === 'provider') return !row.provider;
+  if (key === 'paid') return !row.payment?.lastPaidHeight;
+  if (key === 'next') return row.payment?.nextHeight == null;
   return false;
 }
 

@@ -1,3 +1,6 @@
+/** Whole satoshis: a number, or the digits as text when a JavaScript number cannot hold them (`rpc.service.ts`). */
+export type RpcSatoshis = number | string;
+
 export interface RpcVin {
   txid?: string;
   vout?: number;
@@ -5,13 +8,13 @@ export interface RpcVin {
   coinbase?: string;
   sequence: number;
   value?: number;
-  valueSat?: number;
+  valueSat?: RpcSatoshis;
   address?: string;
 }
 
 export interface RpcVout {
   value: number;
-  valueSat?: number;
+  valueSat?: RpcSatoshis;
   n: number;
   scriptPubKey: {
     asm: string;

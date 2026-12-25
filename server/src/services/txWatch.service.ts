@@ -82,7 +82,8 @@ const rawTxSchema = z.object({
   }).passthrough()),
   vout: z.array(z.object({
     value: z.number().optional(),
-    valueSat: z.number().optional(),
+    // Text when a JavaScript number cannot hold the amount (`rpc.service.ts`).
+    valueSat: z.union([z.number(), z.string().regex(/^\d+$/)]).optional(),
     n: z.number().int().nonnegative(),
     scriptPubKey: script,
   }).passthrough()),

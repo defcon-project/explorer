@@ -90,6 +90,12 @@ Versioned namespace:
 - `/api/v1/network-noise/summary` (public) and `/api/v1/network-noise/ingest` (per-node bearer token)
 - `/api/v1/migration/*`
 
+### Amounts
+
+A field whose name ends in `Sat` holds whole satoshis as a string and is exact. The same name without it
+holds DFCN as a JSON number, and above 90,071,992.54740991 DFCN (2^53 - 1 satoshis) its last digit can be
+off, so calculate with the `Sat` field. `/api/ai/*` names its amounts differently (see below).
+
 ### Masternode and stake parts of the block reward
 
 `/api/v1/blocks/latest` (`rewardSplit`), `/api/v1/rewards/current` and the stake reward in
@@ -102,6 +108,36 @@ does not report it, the last reported height stays in use, and before the first 
 built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays the payment before
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
+
+### When a masternode is paid
+
+DeFCoN Core pays one masternode per block, in a fixed order: of those not banned, the one whose last
+payment is the lowest block. A masternode that came back from a PoSe ban counts from its return when that is
+later, and one that was never paid from its registration. `GET /api/v1/masternodes/payment-queue` gives
+that order for the whole list, rebuilt from the daemon's `protx list` at the explorer's newest block. The
+daemon is asked once per block, whatever the number of visitors.
+
+- `height`, `blockTime`: the block the order belongs to, and its time. While the daemon does not answer, the
+  last order stands in for up to 30 minutes: `height` then stays behind the explorer's newest block, and the
+  pages say so. `reward` is what the next block pays, and `queueLength` how many masternodes are in line.
+- Each of `entries` has the `proTxHash`, `lastPaidHeight` (0: never paid; null: not known), `lastPaidAt`
+  and `nextHeight`, the block that will pay it. The first in line is paid by block `height + 1`.
+- `state` is `queued`, `banned`, `suspended` (its reward is withheld) or `unknown`. Only a queued
+  masternode has a `nextHeight`. If one masternode in line cannot be placed, because the daemon left out a
+  value or it is of a type with a rule of its own, every one in line is `unknown` and `queueLength` is null.
+
+The block holds until the list changes: a ban ahead of a masternode brings it one block forward, and a new one,
+or one back from a PoSe ban, joins at the end. Checked on 2026-12-23 against the last 500 blocks: from one block to a whole
+round of 182 ahead, all 3 812 predictions named the masternode that was paid. No masternode was banned or
+came back in that time. The clock is less certain. The pages expect a block every 150 seconds and show a
+window around the time, from 6 minutes before to 9 after for the next block, up to 20 before and 30 after
+for a far one; over the last 6 000 blocks the real time was inside it in 93 to 98 of 100 cases, depending on
+the distance. The times on the pages are in the visitor's own zone, which the browser knows; the server
+never learns it.
+
+`GET /api/v1/masternodes/:id` takes `queuePosition` and `nextPayoutEta` (seconds from now) from the same
+order, counted from the explorer's newest block. Both are null when the place is not known, or not known
+within two seconds. Before, they followed the order of registration, which is not how the network pays.
 
 ### The last 24 hours in `/api/stats`
 
@@ -235,6 +271,31 @@ amount under it. The API is unchanged: `totalValueOut` is still the sum of all o
 is in `vout`. When an output's amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and
 the other lists and pages still show the sum of all outputs.
 
+### What a masternode was paid
+
+`GET /api/v1/masternodes/:id/payouts?days=7|30|90` (30 without `days`; `:id` is the proTxHash or the collateral
+`txid-index`) lists the blocks that paid one masternode in the last days, newest first, with the exact amount and
+its outputs: two when the operator has a share. `total` adds them up. `&format=csv` gives the same as a file, one
+line per output, with the time in UTC and the amount in DFCN with eight decimals. When payouts of the period are
+missing, the last lines of the file say which: those from before the record, those of the newest blocks when the
+record has fallen behind, and those of blocks whose masternode is not known (all three are explained below).
+
+The chain shows a payment to an address, and many masternodes can share one. Which masternode a block paid comes
+from DeFCoN Core (`masternode payments`, v23.1.1), asked once for each new block. It is kept only when the block's
+coinbase has every output Core names, by script and exact amount, and no output counts twice.
+
+- `from` and `to` are the start and the end of the period, in Unix seconds by the server's clock.
+- `recorded` names the blocks this is known for. The record starts with the newest block when the server first runs
+  with this feature, and grows with the chain. Older blocks are not in it. `blocksBehind` counts the newest blocks
+  that are not in it yet.
+- Core needs its transaction index (`txindex=1`) to answer for a block with ordinary transactions. While the index is
+  missing or still being built, the record waits at the first such block, tries again every five minutes and writes a
+  warning to the server's log.
+- `unassigned` is what the masternode's present payout address got in the period from blocks whose masternode is not
+  known: those before the record, and those where the two sources did not agree. `sharedBy` is how many masternodes
+  name that address today. With more than one, the sum is not this masternode's.
+- The payments of blocks that were replaced are removed with the blocks.
+
 ### Outputs of several addresses
 
 A multisig output can belong to several addresses. The chain held none when this was written (2026-12-15), but
@@ -245,6 +306,44 @@ the rules are fixed:
 - The balance and the total received of each address count the whole amount, so the balances of such addresses
   do not add up to the coins in circulation.
 - Spending the output lowers the balance of its first address only. The others keep the amount.
+
+### Filtering the transactions of an address
+
+`GET /api/address/{address}/txs` lists the transactions of an address, newest first. Three optional parameters keep
+only a part of them, and `pagination.total` then counts what matches:
+
+- `kind`: `received`, `sent`, `stake` or `reward`. Every transaction of an address is of exactly one of them:
+  - `reward`: a block reward that pays the address, such as a masternode payment;
+  - `stake`: a stake the address put coins into, or that pays it. What a stake earned is inside it, not a `reward`;
+  - `received`: any other transaction that the address put nothing into, or got more from than it put in;
+  - `sent`: any other transaction that spent coins of the address, also when it sent them to itself.
+- `from` and `to`: days such as `2026-12-31`, in UTC, by the time of the block. Both days belong to the period.
+
+These are the filters of the address page, which keeps them in its own URL under the same names. A kind, a day or a
+period that makes no sense answers `400`. A filtered list may have to look at every transaction of the address, so
+it allows 120 requests a minute for each visitor. What an address received and sent is read from an index of its
+own (`address_transfers`), which MongoDB builds when the server first starts with this version.
+
+### The transactions of an address as a file
+
+`GET /api/v1/address/{address}/export.csv` gives the same transactions as a CSV file, with the same `kind`, `from` and
+`to`. "Download CSV" on the address page is this file, with the filters of the page.
+
+| Column | Meaning |
+|---|---|
+| `time_utc` | the time of the block, such as `2026-12-24T12:00:00.000Z` |
+| `block`, `txid`, `kind` | the block's height, the transaction, and its kind as in the filter above |
+| `received_dfcn` | what the transaction paid the address |
+| `sent_dfcn` | what the address put into it |
+| `net_dfcn` | the difference: what the balance changed by. For a stake of this address alone, what the stake earned |
+
+- Amounts are exact, with eight decimals. An amount the explorer does not know is an empty cell.
+- The lines are newest first, at most 10 000. When more transactions match, the header `X-Truncated` is `true` and the
+  last line says so; `X-Total-Count` always has the whole number. Shorter periods give the others.
+- Without a filter, and with nothing left out, the `net_dfcn` add up to the balance the explorer gives for the address.
+  Only a transaction with an input the explorer could not trace makes a difference: the balance leaves it out.
+- The file is built for each request and never cached. A visitor can ask for ten a minute. A download that breaks off
+  is not complete: the connection is cut, so programs report an error.
 
 ### Blocks that were replaced
 
@@ -329,6 +428,47 @@ again every minute while it is followed. A node with a transaction index finds t
 has replaced in the same way; those come with their old block and are not shown as waiting. A node without
 one does not find a transaction once a block holds it: until the explorer has read that block, a transaction
 that was followed while it waited is `left-mempool`, and any other is answered with `404`.
+
+### Special transactions
+
+`GET /api/tx/{txid}` says what a special transaction does. `txType` is DeFCoN Core's number for its type (0 is
+an ordinary transaction), and `special` has the public fields of these types, told apart by `kind`. (The
+`txType` of `GET /api/v1/txs/latest` is another one: a word for the list, such as `normal`.)
+
+| `txType` | `kind` | Fields besides `kind` |
+|---|---|---|
+| 1 | `register` | `proTxHash`, `service`, `collateral` (`txid`, `vout`), `operatorKey` (left out where it was not kept yet), `ownerAddress`, `votingAddress`, `payoutAddress`, `operatorReward` (percent of each payout) |
+| 2 | `update-service` | `proTxHash`, `service`, `operatorPayoutAddress` |
+| 3 | `update-registrar` | `proTxHash`, `operatorKey`, `votingAddress`, `payoutAddress`; all are named, also those that stay the same |
+| 4 | `revoke` | `proTxHash`, `reason` (`not-given`, `end-of-service`, `compromised-keys`, `change-of-keys`) |
+| 5 | `coinbase` | `height`, `chainLockHeight` (the block of the ChainLock it carries) |
+| 6 | `quorum-commitment` | `quorumType`, `quorumHash` (the block its members were chosen at), `members`, `validMembers`, `signers` |
+
+`proTxHash` names the masternode. A field is `null` when the transaction does not name it. A quorum commitment
+with 0 `validMembers` and 0 `signers` is an empty one: the quorum's key was not ready for that block, and a later
+block can still bring it. `special` is left out for an ordinary transaction, for any other type, and when the
+daemon's answer cannot be read. Transaction lists carry neither field.
+
+Both are stored with each new block. A transaction that was indexed before that is read from the daemon when it
+is opened: once, then kept in memory, at most four at a time. The request waits up to two seconds for it. Without
+an answer both fields are left out, and that transaction is asked for again after a minute at the earliest.
+
+### The history of a masternode
+
+`GET /api/v1/masternodes/:id/history` (`:id` is the proTxHash or the collateral `txid-index`) lists what the
+chain's transactions did to one masternode:
+
+- `registration`: the transaction that registered it, with its block, time and settings. `special` is `null` while
+  the settings cannot be read, and `height` and `time` when not even the block is known.
+- `changes`: its service updates, registration updates and revocations, newest first, at most 200, each with the
+  `special` fields above. A registration update names all three settings every time; which of them changed shows
+  against the one before it.
+- `recordedFromHeight`: every change since this block is in the list. It is the first block the explorer stored with
+  the types of its transactions or, with more than 200 changes, the one after the oldest change in the list; `null`
+  while there is none. A change between the registration and that block may be missing.
+
+Status changes, bans and recoveries are not transactions about the masternode. They stay in
+`GET /api/v1/masternodes/:id/events`; the masternode's page shows both together.
 
 ## Realtime WebSocket
 

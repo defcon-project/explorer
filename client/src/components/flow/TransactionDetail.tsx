@@ -6,6 +6,8 @@ import { formatBytes, formatNumber, truncateHash } from '../../utils/formatters'
 import { addressPath, blockPath, txPath } from '../../utils/routes';
 import TimeText from '../ui/TimeText';
 import { formatSats, formatSatsAmount, toSats } from '../../utils/sats';
+import SpecialTxDetail from './SpecialTxDetail';
+import { specialTxView } from './specialTxModel';
 import { buildTxIoTable, type TxIoRow } from './txDetailModel';
 import { waitingBlockFact } from './txLiveModel';
 import './txDetail.css';
@@ -50,13 +52,13 @@ function IoRow({ row }: { row: TxIoRow }) {
   );
 }
 
-function IoTable({ tx }: { tx: TxView }) {
+function IoTable({ tx, explained }: { tx: TxView; explained: boolean }) {
   const table = buildTxIoTable(tx);
   if (table.state === 'protocol') {
     return (
       <p className="tx-io-note">
-        This is a special transaction that the chain itself carries, such as a quorum commitment. It moves no coins, so
-        it has no inputs or outputs.
+        {!explained && 'This is a special transaction that the chain itself carries, such as a quorum commitment. '}
+        It moves no coins, so it has no inputs or outputs.
       </p>
     );
   }
@@ -148,10 +150,11 @@ function TechnicalDetails({ tx }: { tx: TxView }) {
   );
 }
 
-/** The transaction page below its heading: block, time and fee, every input and output, and the technical details. */
+/** The transaction page below its heading: block, time and fee, what a special transaction does, every input and output, and the technical details. */
 export default function TransactionDetail({ tx }: { tx: ChainRecord<TxView> }) {
   const hasHeight = typeof tx.blockheight === 'number' && Number.isFinite(tx.blockheight);
   const hasTime = typeof tx.blocktime === 'number' && tx.blocktime > 0;
+  const special = specialTxView(tx.special, formatNumber);
   return (
     <>
       <dl className="tx-facts">
@@ -176,9 +179,11 @@ export default function TransactionDetail({ tx }: { tx: ChainRecord<TxView> }) {
         </div>
       </dl>
 
+      {special && <SpecialTxDetail view={special} />}
+
       <section className="tx-io" aria-labelledby="tx-io-title">
         <h2 id="tx-io-title" className="tx-section-title">Inputs &amp; outputs</h2>
-        <IoTable tx={tx} />
+        <IoTable tx={tx} explained={special != null} />
       </section>
 
       <TechnicalDetails tx={tx} />

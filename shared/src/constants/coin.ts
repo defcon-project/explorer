@@ -27,6 +27,9 @@ export function masternodePaymentAt(height: number, v231Height: number): number 
   return height >= v231Height ? MASTERNODE_PAYMENT_FROM_V231 : COIN.INITIAL_REWARD;
 }
 
+/** How many of an address's transactions one CSV file holds: the newest ones. */
+export const ADDRESS_CSV_MAX_ROWS = 10_000;
+
 export function satoshiToCoin(satoshi: number): number {
   return satoshi / 1e8;
 }

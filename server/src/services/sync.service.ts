@@ -13,6 +13,7 @@ import { Address, AddressRebuild, ADDRESS_REBUILD_COLLECTION } from '../models/A
 import { SyncState } from '../models/SyncState';
 import mongoose from 'mongoose';
 import { COIN } from '@defcon/shared';
+import { readSpecialTx } from '../domain/transactions/specialTx';
 import type { RpcBlock, RpcTransaction } from '../types/rpc';
 import { ScriptAddressResolver } from '../utils/scriptAddressResolver';
 import { ReorgHandler } from './reorgHandler';
@@ -1280,6 +1281,7 @@ class SyncService {
       totalValueOutSat: this.toDecimal128(totalValueOutSat),
       feeSat: this.toDecimal128(feeSat),
       isCoinbase,
+      ...readSpecialTx(rpcTx),
     };
     if (canApplyAddressDeltasForTx) {
       txSet.addressUpdatesApplied = true;

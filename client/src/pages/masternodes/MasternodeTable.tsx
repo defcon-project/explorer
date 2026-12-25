@@ -7,9 +7,12 @@ import Pager from '../../components/ui/Pager';
 import SearchField from '../../components/ui/SearchField';
 import SortHeader from '../../components/ui/SortHeader';
 import StatePanel from '../../components/ui/StatePanel';
+import { payoutOfEntry, clockText, dayAndClock, dayText, roundedExpected, windowText, aheadText, zoneName } from '../../components/payouts/payoutModel';
+import { useNow } from '../../hooks/useNow';
 import { useSiteHeaderHeight } from '../../hooks/useSiteHeaderHeight';
-import { formatNumber, truncateHash } from '../../utils/formatters';
-import { addressPath, masternodePath } from '../../utils/routes';
+import type { PaymentQueueView } from '../../types/api';
+import { formatAge, formatNumber, formatUtcDateTime, truncateHash } from '../../utils/formatters';
+import { addressPath, blockPath, masternodePath } from '../../utils/routes';
 import { useFavoriteMasternodes } from '../../utils/favoriteMasternodes';
 import {
   PAGE_SIZE,
@@ -36,6 +39,9 @@ interface MasternodeTableProps {
   versionsLoading: boolean;
   /** True when the version snapshot could not be loaded: every version then shows as unknown. */
   versionsUnavailable: boolean;
+  /** The payment order; undefined while it is loading or when it could not be loaded. */
+  queue: PaymentQueueView | undefined;
+  queueLoading: boolean;
   /** A country or provider filter chosen on the page (a ranking row), shown with a way to clear it. */
   pageFilter?: ReactNode;
   /**
@@ -52,6 +58,8 @@ const COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: 'country', label: 'Country' },
   { key: 'provider', label: 'Provider' },
   { key: 'payout', label: 'Payout' },
+  { key: 'paid', label: 'Last paid' },
+  { key: 'next', label: 'Next reward' },
 ];
 
 const SEARCH_DELAY_MS = 300;
@@ -71,6 +79,39 @@ function VersionCell({ row, pending }: { row: MasternodeRow; pending: boolean })
   );
 }
 
+function LastPaidCell({ row, pending, nowMs }: { row: MasternodeRow; pending: boolean; nowMs: number }) {
+  if (pending) return <span className="text-muted" aria-label="Payments loading">…</span>;
+  const height = row.payment?.lastPaidHeight;
+  if (height == null) return <span className="text-muted">unknown</span>;
+  if (height === 0) return <span className="text-muted">never</span>;
+  const paidAt = row.payment?.lastPaidAt;
+  const block = <Link to={blockPath(height)}>#{formatNumber(height)}</Link>;
+  if (paidAt == null) return block;
+  return (
+    <span className="mn-next" title={`${dayAndClock(paidAt * 1000, nowMs)} your time`}>
+      <span>{formatAge(paidAt)}</span>
+      <span className="mn-next-ahead">{block}</span>
+    </span>
+  );
+}
+
+function NextRewardCell({ row, queue, pending, nowMs }: { row: MasternodeRow; queue: PaymentQueueView | undefined; pending: boolean; nowMs: number }) {
+  if (pending) return <span className="text-muted" aria-label="Payments loading">…</span>;
+  const payout = queue && row.payment ? payoutOfEntry(queue, row.payment, nowMs) : null;
+  if (payout?.kind !== 'queued') return <span className="text-muted">{payout?.kind ?? 'unknown'}</span>;
+  const shown = roundedExpected(payout.expectedMs, nowMs);
+  const day = dayText(shown, nowMs);
+  return (
+    <span
+      className="mn-next"
+      title={`Block #${formatNumber(payout.height)}, most likely ${windowText(payout.earliestMs, payout.latestMs, nowMs)} your time (${zoneName()}). Expected ${formatUtcDateTime(payout.expectedMs)}.`}
+    >
+      <span className="mn-next-time">≈ {clockText(shown)}</span>
+      <span className="mn-next-ahead">{day === 'Today' ? '' : `${day}, `}{aheadText(payout.expectedMs - nowMs)}</span>
+    </span>
+  );
+}
+
 /**
  * Active masternodes with search, status filter, sortable columns and 50-row pages. The search,
  * filter, sort and page live in the URL (`?q=&status=&sort=&page=`), so a view can be shared and
@@ -82,6 +123,8 @@ export default function MasternodeTable({
   error,
   versionsLoading,
   versionsUnavailable,
+  queue,
+  queueLoading,
   pageFilter,
   activeRegistrations,
 }: MasternodeTableProps) {
@@ -91,6 +134,7 @@ export default function MasternodeTable({
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
   const cardRef = useRef<HTMLDivElement>(null);
   const headerHeight = useSiteHeaderHeight();
+  const nowMs = useNow(30_000);
 
   const update = (patch: Partial<TableState>) =>
     setParams(writeTableState(params, { ...state, ...patch }), { replace: true });
@@ -300,6 +344,12 @@ export default function MasternodeTable({
                       <span className="text-muted">Unknown</span>
                     )}
                   </td>
+                  <td className="mn-col-paid" data-label="Last paid">
+                    <LastPaidCell row={row} pending={queueLoading} nowMs={nowMs} />
+                  </td>
+                  <td className="mn-col-next" data-label="Next reward">
+                    <NextRewardCell row={row} queue={queue} pending={queueLoading} nowMs={nowMs} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -315,7 +365,7 @@ export default function MasternodeTable({
       <div className="card-header">
         <div>
           <h2 className="card-title">Active Masternodes</h2>
-          <p className="mn-panel-subtitle">ENABLED and POSE_PENALTY nodes from the current snapshot.</p>
+          <p className="mn-panel-subtitle">ENABLED and POSE_PENALTY nodes from the current snapshot. Reward times are estimates in your time ({zoneName()}).</p>
         </div>
         <div className="mn-active-filter-actions">
           {showingRows && (

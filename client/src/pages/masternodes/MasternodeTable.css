@@ -86,6 +86,40 @@
   white-space: nowrap;
 }
 
+.mn-table .mn-col-paid,
+.mn-table .mn-col-next {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mn-table .badge {
+  white-space: nowrap;
+}
+
+/* The time, and below it how far away that is. */
+.mn-next {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.mn-next-time {
+  font-weight: 600;
+}
+
+.mn-next-ahead {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+/* Eight columns: closer together, so they fit the card. */
+@media (min-width: 1121px) {
+  .mn-table th,
+  .mn-table td {
+    padding-right: 0.6rem;
+    padding-left: 0.6rem;
+  }
+}
+
 .mn-country-code {
   margin-left: 0.45rem;
   font-size: 0.76rem;
@@ -93,10 +127,10 @@
 
 /*
  * Phones and narrow tablets: each row is a card; the header becomes a wrapping row of sort buttons.
- * The six columns need about 730 px, and the card is about 90 px narrower than the window, so the
- * table only starts above 900 px, where it has room to spare.
+ * The eight columns need about 1 000 px, and the card is about 90 px narrower than the window, so the
+ * table only starts above 1120 px, where it has room to spare.
  */
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .mn-table-controls {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -175,7 +209,8 @@
   .mn-table td.mn-col-version,
   .mn-table td.mn-col-country,
   .mn-table td.mn-col-provider,
-  .mn-table td.mn-col-payout {
+  .mn-table td.mn-col-payout,
+  .mn-table td.mn-col-paid {
     color: var(--text-muted);
   }
 
@@ -226,6 +261,20 @@
 
   .mn-table td.mn-col-payout {
     order: 6;
+  }
+
+  .mn-next {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.4rem;
+  }
+
+  .mn-table td.mn-col-paid {
+    order: 7;
+  }
+
+  .mn-table td.mn-col-next {
+    order: 8;
   }
 
   .mn-table td[data-label]::before {

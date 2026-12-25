@@ -76,8 +76,9 @@ test('the masternode page shows the node and the PoSe history of this registrati
   await expect(row(page, 'Provider')).toContainText('Tagged');
   await expect(row(page, 'Network')).toContainText('AS24940');
   await expect(page.getByRole('link', { name: 'Open in PoSe Watch' })).toHaveAttribute('href', `/ban-detection?node=${proTx}`);
-  // The payout estimate of the endpoint is a guess from registration order: not shown.
-  await expect(page.locator('.mnd-page')).not.toContainText(/queue|next payout/i);
+  // Without the payment order (not stubbed here) the page says so and shows no time of its own making.
+  await expect(page.locator('.payout-card')).toContainText('Next reward unknown right now', { timeout: 15_000 });
+  await expect(page.locator('.payout-card time')).toHaveCount(0);
 
   const history = page.locator('.mnd-events tbody tr');
   await expect(history).toHaveCount(2);

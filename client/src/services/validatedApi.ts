@@ -5,8 +5,10 @@ import {
   dnsSeederNodesApiResponseSchema,
   masternodeDetailApiResponseSchema,
   masternodeNodeEventsApiResponseSchema,
+  masternodePayoutsApiResponseSchema,
 } from '@defcon/shared';
 import type { BanAttributionQuery, BanAttributionProof } from '@defcon/shared/dist/contracts';
+import { masternodeHistoryApiResponseSchema } from '@defcon/shared';
 import { api, isNotFoundError } from './api';
 
 // The requests whose answers are checked against a schema. They live apart from `api.ts`, which
@@ -15,6 +17,14 @@ import { api, isNotFoundError } from './api';
 // `e2e/first-load-bundle.spec.ts` guards that. For the same reason `shared/package.json` marks the
 // shared package as free of side effects: without it the bundler keeps every schema module that
 // the package's index re-exports, wherever the index is imported.
+
+/** What the chain's transactions did to one masternode. The answer must name the same registration. */
+export async function fetchMasternodeHistory(proTxHash: string) {
+  const { data } = await api.get(`/v1/masternodes/${encodeURIComponent(proTxHash)}/history`);
+  const history = masternodeHistoryApiResponseSchema.parse(data).data;
+  if (history.proTxHash !== proTxHash.toLowerCase()) throw new Error('History of another masternode');
+  return history;
+}
 
 export async function fetchBanAttribution(params: BanAttributionQuery) {
   const { data } = await api.get('/v1/masternodes/ban-attribution', { params });
@@ -54,6 +64,14 @@ export async function fetchMasternodeDetail(proTxHash: string) {
     if (isNotFoundError(error)) return null;
     throw error;
   }
+}
+
+/** What the blocks of the last `days` days paid to one masternode. The answer must name the same registration. */
+export async function fetchMasternodePayouts(proTxHash: string, days: string) {
+  const { data } = await api.get(`/v1/masternodes/${encodeURIComponent(proTxHash)}/payouts`, { params: { days } });
+  const payouts = masternodePayoutsApiResponseSchema.parse(data).data;
+  if (payouts.proTxHash !== proTxHash.toLowerCase() || String(payouts.days) !== days) throw new Error('Payouts of another masternode or period');
+  return payouts;
 }
 
 /**

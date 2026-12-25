@@ -7,7 +7,7 @@ import { blockPath, txPath } from '../../utils/routes';
 import { formatSatsChange } from '../../utils/sats';
 import TimeText from '../ui/TimeText';
 import FlowCard from './FlowCard';
-import { classifyTransaction, netDirection } from './flowModel';
+import { classifyTransaction, masternodeTxName, netDirection } from './flowModel';
 import './flow.css';
 
 /** One transaction on an address page: a single line with what it did to the address, opening its full flow below. */
@@ -16,10 +16,11 @@ export default function AddressTxRow({ tx, address }: { tx: TxView; address: str
   const flowId = useId();
   const kind = classifyTransaction(tx, address);
   const shortTxid = truncateHash(tx.txid, 8);
+  const isNamed = kind.label === masternodeTxName(tx.txType);
 
   return (
     <li className={`address-tx-row${open ? ' open' : ''}`}>
-      <div className="address-tx-row-line">
+      <div className={`address-tx-row-line${isNamed ? ' named' : ''}`}>
         <span className="address-tx-row-kind">
           <span className={`badge ${kind.tone !== 'neutral' ? kind.tone : ''}`}>{kind.label}</span>
           {tx.isDonation && <span className="badge donate">Donate</span>}

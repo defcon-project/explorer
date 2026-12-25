@@ -130,6 +130,38 @@ test('a stake and a block reward carry the same label on both pages, and a trans
   await expect(rowOutputs.locator('.searchv2-flow-node').first()).toContainText('nonstandard');
 });
 
+test('a masternode\'s own transaction goes by its name for the address that paid for it, also on a phone @smoke', async ({ page }) => {
+  // The longest of the names, on the page of the address whose coins paid the collateral.
+  const COLLATERAL: FullTx = {
+    ...TXS[MEMO], ...totals(1_100_000, 1_099_999.9999, 0.0001),
+    vin: [input(1_100_000, STAKER)], vout: [output(0, 1_000_000, 'pubkeyhash', OTHER), output(1, 99_999.9999, 'pubkeyhash', STAKER)],
+  };
+  const registration = { ...listShape(COLLATERAL), txType: 1 };
+  await page.setViewportSize({ width: 360, height: 780 });
+  await stubApi(page, {
+    ...stubAddress(),
+    [`/api/address/${STAKER}/txs`]: {
+      success: true,
+      data: [registration, { ...listShape(TXS[SELF]), txType: 2 }, { ...listShape(TXS[BURN]), txType: 0 }],
+      pagination: { page: 1, limit: 20, total: 3, pages: 1 },
+    },
+  });
+
+  await page.goto(`/address/${STAKER}`);
+  const rows = page.locator('.address-tx-row');
+  await expect(rows.locator('.address-tx-row-kind')).toHaveText(['MN registration', 'MN update', 'Sent']);
+  await expect(rows.locator('.address-tx-row-amount')).toHaveText(['-1,000,000.0001 DFCN', '-0.0001 DFCN', '-10.0001 DFCN']);
+  // Everything stays inside the row, and the transaction's ID can still be read and followed.
+  for (const row of await rows.all()) {
+    const line = await row.boundingBox();
+    for (const part of ['kind', 'txid', 'amount', 'time', 'toggle']) {
+      const box = await row.locator(`.address-tx-row-${part}`).boundingBox();
+      expect(box && line && box.x >= line.x && box.x + box.width <= line.x + line.width + 0.5, part).toBe(true);
+    }
+    expect((await row.locator('.address-tx-row-txid').boundingBox())?.width).toBeGreaterThan(100);
+  }
+});
+
 test('an address list without output types never shows a stake @smoke', async ({ page }) => {
   // A list from before output types were sent: the empty first output's type is unknown.
   await stubApi(page, stubAddress({ withTypes: false }));

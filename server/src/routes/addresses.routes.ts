@@ -22,13 +22,14 @@ const router = Router();
 // page of any of them has to find its own address in the list; consensus allows 20 keys per output.
 const MAX_OUTPUT_ADDRESSES = 20;
 
-// The address page shows each transaction's input total, fee, reward label and output types from
+// The address page shows each transaction's input total, fee, label and output types from
 // this list, so the projection must keep the same stored fields that /api/tx/:txid returns.
 const ADDRESS_TX_LIST_PROJECTION = {
   txid: 1,
   blockheight: 1,
   blocktime: 1,
   isCoinbase: 1,
+  txType: 1,
   totalValueInSat: 1,
   totalValueOutSat: 1,
   feeSat: 1,

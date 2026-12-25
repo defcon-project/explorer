@@ -6,7 +6,8 @@ import { ADDRESS_TX_INDEX, transferCandidateFilter, type TransactionDocument } f
  * Which transactions of an address a list shows: one kind of them, and those of some days.
  *
  * Every transaction of an address is of exactly one kind, the one its label on the address page says
- * (classifyTransaction in client/src/components/flow/flowModel.ts):
+ * (classifyTransaction in client/src/components/flow/flowModel.ts). Only a masternode's own transaction
+ * goes by a name of its own there; here it is received or sent like any other.
  * - `reward`: a block reward that pays the address (coinbase);
  * - `stake`: a stake the address put coins into, or that pays it. It opens with an output whose script
  *   is empty, which no other transaction does (transferCandidateFilter in models/Transaction.ts);

@@ -55,7 +55,15 @@ function realTransfer(k: number, height: number, common: Record<string, unknown>
   }
   if (k === 2) {
     // A masternode registration that creates its collateral on another address: coins move.
-    return { ...common, txid, version: 3, isCoinbase: false, vin: [spend('a', height, 1_100n, MN_OWNER)], vout: [pay(1_000n, COLLATERAL), pay(99n, MN_OWNER)] };
+    return { ...common, txid, version: 3, txType: 1, isCoinbase: false, vin: [spend('a', height, 1_100n, MN_OWNER)], vout: [pay(1_000n, COLLATERAL), pay(99n, MN_OWNER)] };
+  }
+  if (k === 3) {
+    // A special transaction with one output for its own and another address together: only all of the
+    // output's addresses tell that it pays somebody else, and the answer gives just the first.
+    return {
+      ...common, txid, version: 3, txType: 3, isCoinbase: false, vin: [spend('a', height, 100n, MN_OWNER)],
+      vout: [{ valueSat: dec(99n * COIN), scriptPubKey: { type: 'multisig', hex: '5121' + '02'.repeat(33) + '51ae', addresses: [MN_OWNER, COLLATERAL] } }],
+    };
   }
   return { ...common, txid, version: 2, isCoinbase: false, vin: [spend('a', height, 100n, SENDER)], vout: [pay(40n, RECEIVER), pay(59n, SENDER)] };
 }
@@ -65,7 +73,9 @@ function notTransfers(height: number, common: Record<string, unknown>): Row[] {
   const rows: Row[] = [];
   if (height === TIP - 1 || height === TIP - 50 || height === TIP - 120) {
     // A masternode's provider transaction: its wallet pays the fee and sends the rest back (Core's FundSpecialTx).
-    rows.push({ ...common, txid: id('pro', height), version: 3, isCoinbase: false, vin: [spend('m', height, 500n, MN_OWNER)], vout: [pay(499n, MN_OWNER)] });
+    // The oldest was indexed before the type was stored: its version alone tells.
+    const type = height === TIP - 120 ? {} : { txType: 2 };
+    rows.push({ ...common, txid: id('pro', height), version: 3, ...type, isCoinbase: false, vin: [spend('m', height, 500n, MN_OWNER)], vout: [pay(499n, MN_OWNER)] });
   }
   if (height === TIP - 10) {
     // A coinstake whose first input was stored without its address: still a stake, its staker unknown.
@@ -96,7 +106,7 @@ function chain(): Row[] {
       vout: [marker(), pay(25_500n, STAKER)],
     });
     // The chain's own transactions without inputs or outputs, such as quorum commitments.
-    if (n % 3 === 0) txs.push({ ...common, txid: id('qc', height), version: 3, isCoinbase: false, vin: [], vout: [] });
+    if (n % 3 === 0) txs.push({ ...common, txid: id('qc', height), version: 3, txType: 6, isCoinbase: false, vin: [], vout: [] });
     txs.push(...notTransfers(height, common));
     const k = REAL_HEIGHTS.indexOf(height);
     if (k >= 0) txs.push(realTransfer(k, height, common));
@@ -139,6 +149,22 @@ describe.skipIf(!baseUri)('the home page transfers list with disposable MongoDB'
     expect(res.status).toBe(200);
     const transfers = res.body.data.transfers as Array<{ txid: string }>;
     expect(transfers.map((tx) => tx.txid)).toEqual(EXPECTED);
+  });
+
+  it('says of each of the latest transactions whether it moves coins, and of what type it is', async () => {
+    const res = await request(app).get('/api/dashboard/overview');
+
+    const txs = res.body.data.txs as Array<{ txid: string; transfer: boolean; txType?: number }>;
+    // Block rewards, stakes and the transfer were stored without a type here.
+    expect(txs.map(({ txid, transfer, txType }) => [txid, transfer, txType])).toEqual([
+      [id('qc', TIP), false, 6], [id('cs', TIP), false, undefined], [id('cb', TIP), false, undefined],
+      [id('pro', TIP - 1), false, 2], [id('cs', TIP - 1), false, undefined], [id('cb', TIP - 1), false, undefined],
+      [id('cs', TIP - 2), false, undefined], [id('cb', TIP - 2), false, undefined],
+      [id('tr0-', TIP - 3), true, undefined], [id('qc', TIP - 3), false, 6],
+    ]);
+    const transfers = res.body.data.transfers as Array<{ transfer: boolean; txType?: number }>;
+    expect(transfers.map((tx) => tx.transfer)).toEqual(Array(10).fill(true));
+    expect(transfers[2].txType).toBe(1);
   });
 
   it('finds them through the transfers index, reading about as many transactions as it lists', async () => {

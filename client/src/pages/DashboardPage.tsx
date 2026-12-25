@@ -24,7 +24,7 @@ import { useMarketSnapshot } from '../hooks/useMarketSnapshot';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { useNearViewport } from '../hooks/useNearViewport';
 import type { DashboardBlockView, DashboardTxView, TxListItemView, TxView } from '../types/api';
-import { classifyTransaction, isTransferTx, splitOutputs } from '../components/flow/flowModel';
+import { classifyTransaction, masternodeTxName, splitOutputs } from '../components/flow/flowModel';
 import { otherOutputsText, transferRowTitle } from '../components/dashboard/transferRowModel';
 import { formatSats } from '../utils/sats';
 import ChainLockBadge from '../components/ui/ChainLockBadge';
@@ -81,15 +81,10 @@ function writeLatestTxView(view: LatestTxView): void {
   }
 }
 
-/** The one label the transaction and address pages use (Reward, Stake, Protocol or Transfer). */
+/** The one label the address page uses too: Reward, Stake, Protocol, a masternode transaction's name, or Transfer. */
 function classifyListedTx(tx: DashboardTxView) {
   // The overview carries every field the classifier reads; the rest of a full transaction is not needed.
   return classifyTransaction(tx as unknown as TxView);
-}
-
-function isListedTransfer(tx: DashboardTxView): boolean {
-  // The overview carries every field the rule reads, as for classifyListedTx.
-  return isTransferTx(tx as unknown as TxView);
 }
 
 /** "Staked by D…", "Mined by D…" or "Producer unknown", from the producer the server read from the chain. */
@@ -100,7 +95,7 @@ function producerText(block: DashboardBlockView): { text: string; title?: string
   return { text: `${verb} ${truncateHash(producer.address, 8)}`, title: producer.address };
 }
 
-type RewardRole = 'mn' | 'stake' | 'transfer';
+type RewardRole = 'mn' | 'stake' | 'protocol' | 'transfer';
 
 interface PreviewTxBreakdown {
   role: RewardRole;
@@ -115,7 +110,8 @@ function getPreviewTxBreakdown(tx: TxListItemView, stakeRewardPerBlock: number |
   const rewardDelta = Math.max(totalOutput - totalInput, 0);
 
   if (rewardDelta <= REWARD_TOLERANCE) {
-    return { role: 'transfer', totalInput, totalOutput, rewardDelta: 0 };
+    // Nothing in and nothing out: the chain's own transaction, such as a quorum commitment.
+    return { role: totalInput === 0 && totalOutput === 0 ? 'protocol' : 'transfer', totalInput, totalOutput, rewardDelta: 0 };
   }
 
   if (stakeRewardPerBlock != null && Math.abs(rewardDelta - stakeRewardPerBlock) <= REWARD_TOLERANCE) {
@@ -129,10 +125,11 @@ function getPreviewTxBreakdown(tx: TxListItemView, stakeRewardPerBlock: number |
   return { role: 'mn', totalInput, totalOutput, rewardDelta };
 }
 
-function rewardRoleLabel(role: RewardRole): string {
+function previewLabel(role: RewardRole, tx: TxListItemView): string {
   if (role === 'stake') return 'Stake Reward';
   if (role === 'mn') return 'MN Reward';
-  return 'Transfer';
+  if (role === 'protocol') return 'Protocol';
+  return masternodeTxName(tx.txType) ?? 'Transfer';
 }
 
 /** The current time, refreshed every minute, so time-dependent labels move on without new data. */
@@ -311,7 +308,7 @@ function LatestBlockRow({ block, stakeRewardPerBlock, isExpanded, onToggle, pric
                       </Link>
                       {tx.isDonation && <span className="badge donate">Donate</span>}
                       <span className={`badge latest-inline-badge latest-inline-badge-${txRole}`}>
-                        {rewardRoleLabel(txRole)}
+                        {previewLabel(txRole, tx)}
                       </span>
                     </div>
                     <div className="latest-inline-meta">
@@ -412,11 +409,10 @@ export default function DashboardPage() {
   const stats = overview?.stats;
   const blocks = overview?.blocks ?? EMPTY_BLOCKS;
   const txs = overview?.txs ?? EMPTY_TXS;
-  // "Transfers" is the server's list of the latest transactions that move coins, however old. An
-  // older server sends none, or one that also holds protocol and masternode transactions, so the
-  // same rule sorts it here too. Never more rows than the block list shows.
+  // "Transfers" is the server's list of the latest transactions that move coins, however old. Never
+  // more rows than the block list shows.
   const listedTxs = useMemo(() => {
-    const source = txView === 'transfers' ? (overview?.transfers ?? txs).filter(isListedTransfer) : txs;
+    const source = txView === 'transfers' ? (overview?.transfers ?? EMPTY_TXS) : txs;
     return blocks.length > 0 ? source.slice(0, blocks.length) : source;
   }, [txView, overview?.transfers, txs, blocks.length]);
   const changeTxView = (view: LatestTxView) => {
@@ -608,6 +604,8 @@ export default function DashboardPage() {
                 // A transfer shows its largest output and how much its other outputs are, not their sum:
                 // the sum counts the change, which the chain does not mark.
                 const donated = tx.isDonation === true && (tx.donationAmount || 0) > 0;
+                // A masternode's own transaction that paid nobody: what its fee left came back to where it was.
+                const paidNobody = tx.transfer === false && masternodeTxName(tx.txType) != null;
                 const split = kind.kind === 'transfer' && !donated ? splitOutputs(tx as unknown as TxView) : null;
                 const otherOutputs = split ? otherOutputsText(split) : null;
                 return (
@@ -626,7 +624,7 @@ export default function DashboardPage() {
                       <span className="latest-time">{formatAge(tx.blocktime)}</span>
                     </div>
                   </div>
-                  <div className="latest-item-value" title={(split && transferRowTitle(split)) ?? undefined}>
+                  <div className="latest-item-value" title={(!paidNobody && split && transferRowTitle(split)) || undefined}>
                     {donated ? (
                       <>
                         <span className="latest-amount latest-donate-amount">
@@ -634,9 +632,9 @@ export default function DashboardPage() {
                         </span>
                         <span className="latest-size">Tx total out {formatCoin(tx.totalValueOut)} DFCN</span>
                       </>
-                    ) : !tx.isCoinbase && Math.abs(tx.totalValueOut || 0) <= PROTOCOL_TX_TOLERANCE ? (
+                    ) : paidNobody || (!tx.isCoinbase && Math.abs(tx.totalValueOut || 0) <= PROTOCOL_TX_TOLERANCE) ? (
                       <>
-                        <span className="badge">Protocol TX</span>
+                        <span className="badge">{paidNobody ? 'Masternode TX' : 'Protocol TX'}</span>
                         <span className="latest-size">No coin transfer</span>
                       </>
                     ) : split ? (

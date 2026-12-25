@@ -159,7 +159,6 @@ async function tryGetActiveMasternodes(): Promise<number | undefined> {
         return enabled ?? (result as MasternodeCountResult);
       }),
     () => rpcService.call<MasternodeCountResult>('masternode', ['count']),
-    () => rpcService.call<MasternodeCountResult>('getmasternodecount'),
     () =>
       rpcService
         .call<unknown>('protx', ['list', 'valid'])

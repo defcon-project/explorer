@@ -4,6 +4,7 @@ import { rpcService } from './rpc.service';
 import { bumpChainEpoch } from './chainEpoch.service';
 import { invalidateChainTip } from './chainTip.service';
 import { Block } from '../models/Block';
+import { MasternodePayment } from '../models/MasternodePayment';
 import { Transaction } from '../models/Transaction';
 import { SyncState } from '../models/SyncState';
 
@@ -98,6 +99,7 @@ export class ReorgHandler {
     // transactions cannot be deleted, the block is still there and the rollback is done again;
     // without it, the old transactions would stay for good among those of the new chain.
     try {
+      await MasternodePayment.deleteMany({ height: { $gt: height } });
       const txResult = await Transaction.deleteMany({ blockheight: { $gt: height } });
       const blockResult = await Block.deleteMany({ height: { $gt: height } });
       logger.info(

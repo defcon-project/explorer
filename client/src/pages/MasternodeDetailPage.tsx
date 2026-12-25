@@ -14,6 +14,7 @@ import { addressPath, blockPath, isProTxHash, masternodePath } from '../utils/ro
 import { useFavoriteMasternodes } from '../utils/favoriteMasternodes';
 import { registrationKey } from './masternodes/masternodeRows';
 import { describeEvent, eventsOfRegistration, statusName, statusTone } from './masternodes/nodeEvents';
+import PayoutHistory from './masternodes/PayoutHistory';
 import './PageStyles.css';
 import './masternodes/masternodeBadges.css';
 import './MasternodeDetailPage.css';
@@ -289,6 +290,8 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
           </dl>
         </section>
       </div>
+
+      <PayoutHistory proTxHash={proTxHash} />
 
       <PoseHistory node={node} />
     </div>

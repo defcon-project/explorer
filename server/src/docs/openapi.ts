@@ -691,6 +691,26 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/masternodes/{id}/payouts': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'What the blocks of the last days paid to one masternode',
+        description:
+          'Each payout is tied to the masternode by DeFCoN Core and matched with the coinbase of its block. recorded names the blocks this is known for; unassigned is what the payout address got from other blocks. See docs/api.md, "What a masternode was paid".',
+        parameters: [
+          { $ref: '#/components/parameters/MasternodeId' },
+          { name: 'days', in: 'query', description: 'The period', schema: { type: 'integer', enum: [7, 30, 90], default: 30 } },
+          { name: 'format', in: 'query', description: 'Output format', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
+        ],
+        responses: {
+          200: openApiSuccessResponse('MasternodePayoutsApiResponse'),
+          400: OpenApiResponses.badRequest,
+          404: OpenApiResponses.notFound,
+          500: OpenApiResponses.internalError,
+          503: OpenApiResponses.serviceUnavailable,
+        },
+      },
+    },
     '/api/v1/masternodes/bans/export': {
       get: {
         tags: ['V1', 'Masternodes'],

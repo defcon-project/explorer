@@ -4,6 +4,8 @@ export { banAttributionApiResponseSchema } from './contracts/banAttribution';
 export { poseObservedEventsApiResponseSchema } from './contracts/poseTelemetry';
 export { dnsSeederNodesApiResponseSchema } from './contracts/dnsSeeder';
 export { masternodeDetailApiResponseSchema, masternodeNodeEventsApiResponseSchema } from './contracts/masternodes';
+export { masternodePayoutsApiResponseSchema } from './contracts/masternodePayouts';
+export type { MasternodePayoutContract, MasternodePayoutsContract } from './contracts/masternodePayouts';
 export type { DnsSeederNodeContract, DnsSeederNodesApiResponse } from './contracts/dnsSeeder';
 export type { ChainLockSummaryContract } from './contracts/chainLock';
 export type { TxLiveContract } from './contracts/txLive';

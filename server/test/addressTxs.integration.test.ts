@@ -140,6 +140,11 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     expect((await get(`/api/v1/address/${SCRIPT}/export.csv`)).text).toContain('d'.repeat(64));
     const graph = (await get(`/api/v1/address/${OTHER}/graph`)).body.data;
     expect(graph.nodes.map((node: { address: string }) => node.address)).toContain(SCRIPT);
+    // What an output pays to a bare key has the key in the place of an address, and no place in the graph.
+    const key = `02${'ab'.repeat(32)}`;
+    await Transaction.updateOne({ txid: 'd'.repeat(64) }, { $push: { vout: { valueSat: dec('5'), scriptPubKey: { type: 'pubkey', hex: '21', addresses: [key] } }, involvedAddresses: key } });
+    const again = (await get(`/api/v1/address/${OTHER}/graph?maxNodes=80&depth=2`)).body.data;
+    expect(again.nodes.map((node: { address: string }) => node.address)).not.toContain(key);
     // One that the chain has not seen is unknown, not wrong.
     expect((await get(`/api/address/${SCRIPT_NINE}`)).status).toBe(404);
     expect((await get(`/api/address/${SCRIPT_NINE}/txs`)).body).toMatchObject({ success: true, data: [] });

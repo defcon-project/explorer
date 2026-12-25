@@ -80,6 +80,19 @@ describe('the burns that wait in the mempool', () => {
     expect(asked.at(-1)).toEqual([id(0)]);
   });
 
+  it('are unknown, not none, until a long mempool is looked through', async () => {
+    mempool = Array.from({ length: 1_001 }, (_, n) => id(n));
+    node = Object.fromEntries(mempool.map((txid) => [txid, raw('76a914', 5)]));
+    node[id(1_000)] = raw(BURN.ADDRESS_SCRIPT, 3);
+    const pending = new PendingBurns();
+    expect(await pending.read()).toBeNull();
+    now += 5_000;
+    expect(await pending.read()).toBeNull();
+    now += 5_000;
+    expect((await pending.read())?.map(({ txid }) => txid)).toEqual([id(1_000)]);
+    expect(asked.flat()).toHaveLength(1_001);
+  });
+
   it('are unknown, not none, while the node does not answer', async () => {
     const pending = new PendingBurns();
     vi.spyOn(rpcService, 'getRawMemPool').mockRejectedValueOnce(new Error('no node'));

@@ -38,6 +38,11 @@ describe('the amount of a transfer and the rest', () => {
       .toEqual({ shownSat: 1_000_010_000_000n, othersSat: 16_199_661_896_929n, otherCount: 2 });
   });
 
+  it('shows the largest part of a transaction that prepares a mixing, not what is left over', () => {
+    const parts = [...Array.from({ length: 9 }, () => out('1000010000000', SENDER)), out('10000100000', SENDER), out('27079570795344', SENDER)];
+    expect(splitOutputs(tx(parts))).toMatchObject({ shownSat: 1_000_010_000_000n, otherCount: 10 });
+  });
+
   it('shows the largest when none has clearly more decimals than all the others', () => {
     // Live: 12,818,428.30643066 and 164,279.99994205. Then one decimal of difference, and two outputs with as many.
     expect(splitOutputs(tx([out('1281842830643066', RECEIVER), out('16427999994205', CHANGE)]))?.shownSat).toBe(1_281_842_830_643_066n);

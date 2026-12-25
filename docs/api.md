@@ -273,7 +273,8 @@ add up to and how many there are ("+110,726.64 in 1 other output"), and the exac
 tooltip. The chain does not mark change, and the change often goes to a new address, so this is a reading, not a
 fact of the chain: people send round amounts, and the change is what the fee has left of a coin. An output with at
 least two decimals more than every other one is taken for the change, and the largest of the rest is shown; without
-such an output, the largest of all. A payment that is as odd as its change can still be mistaken for it. The API is
+such an output, the largest of all. A payment about as odd as its change is told from it by size alone, and one with two decimals more than its change is
+taken for the change. The API is
 unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount is in `vout`. When an output's
 amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and the other lists and pages still show
 the sum of all outputs.
@@ -331,8 +332,8 @@ amount on them; each is known by its whole script, and any other `OP_RETURN` out
 
 `total` (`count`, `amountSat` and its two parts) and `burns` are of transactions in blocks. They are read from the stored
 transactions, so when blocks are replaced their burns go with them. `chainLocked` of a burn is as elsewhere. `pending`
-lists the burns that wait in the node's mempool; they are in no sum, and `pending` is `null` when the node does not
-answer. Amounts are whole satoshis, as text.
+lists the burns that wait in the node's mempool; they are in no sum, and `pending` is `null` when that is not known: the
+node does not answer, or its mempool is long and has not been looked through yet. Amounts are whole satoshis, as text.
 
 `supply.circulating` of `GET /api/stats` is the node's `moneysupply` less everything burned, which `supply.burned` gives
 in DFCN; the shares of `GET /api/richlist/distribution` are of the same supply. Core adds up every output ever made less

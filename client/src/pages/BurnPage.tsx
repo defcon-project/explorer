@@ -138,7 +138,7 @@ export default function BurnPage() {
           />
         ) : (
           <>
-            {data.pending === null && <p className="text-muted">The node could not be asked what waits for a block.</p>}
+            {data.pending === null && <p className="text-muted">What waits for a block is not known right now.</p>}
             {data.total.count + data.burns.length + pending.length === 0 ? (
               <StatePanel title="Nothing has been burned yet" />
             ) : data.burns.length + listed.length === 0 ? (

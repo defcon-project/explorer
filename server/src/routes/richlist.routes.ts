@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Address } from '../models/Address';
-import { withoutBurned } from '../services/burn.service';
+import { supplyOfBalances, withoutBurned } from '../services/burn.service';
 import { rpcService } from '../services/rpc.service';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
@@ -243,22 +243,9 @@ router.get('/distribution', withCachePolicy('short'), async (_req: Request, res:
         moneySupplySat = await withoutBurned(coinToSat(chainInfo?.moneysupply ?? 0));
         moneySupply = satToCoin(moneySupplySat);
       } catch {
-        // If daemon is unavailable, fall back to MongoDB aggregation sum.
-        const [supplyAgg] = await Address.aggregate<{ totalSat: number }>([
-          { $match: { address: LEGACY_ADDRESS_FILTER, balanceSat: { $gt: 0 } } },
-          {
-            $group: {
-              _id: null,
-              totalSat: {
-                $sum: { $convert: { input: '$balanceSat', to: 'long', onError: 0, onNull: 0 } },
-              },
-            },
-          },
-        ]);
-        if (supplyAgg && supplyAgg.totalSat > 0) {
-          moneySupplySat = BigInt(supplyAgg.totalSat);
-          moneySupply = satToCoin(moneySupplySat);
-        }
+        // While the node does not answer: the same figure as in the statistics, not only what the listed addresses hold.
+        moneySupplySat = await supplyOfBalances();
+        moneySupply = satToCoin(moneySupplySat);
       }
 
       const top10SumSat = top10.reduce((sum, a) => sum + satToBigInt(a.balanceSat), 0n);

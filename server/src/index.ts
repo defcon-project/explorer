@@ -17,6 +17,7 @@ import { chainLockService } from './services/chainLock.service';
 import { txWatchService } from './services/txWatch.service';
 import { seedNodeService } from './services/seedNode.service';
 import { nodeInventoryService } from './services/nodeInventory.service';
+import { dailyTrends } from './services/dailyTrends.service';
 import { poseChainService } from './services/poseChain.service';
 import { networkNoiseRetentionService } from './services/networkNoiseRetention.service';
 import { poseBanArchiveService } from './services/poseBanArchive.service';
@@ -202,6 +203,9 @@ function startBackgroundServices(reason: string): void {
   });
   nodeInventoryService.start().catch((err) => {
     logger.error(`Failed to start node inventory scanner (${reason}):`, err);
+  });
+  dailyTrends.start().catch((err) => {
+    logger.error(`Failed to start counting the daily figures (${reason}):`, err);
   });
   cachePrewarmService.start();
   poseChainService.start().catch(() => logger.warn('PoSe chain collector could not start'));
@@ -442,6 +446,7 @@ async function stopServices(): Promise<void> {
   seedNodeService.stop();
   networkNoiseRetentionService.stop();
   poseBanArchiveService.stop();
+  dailyTrends.stop();
   await Promise.all([
     syncService.stop(),
     masternodePollerService.stop(),

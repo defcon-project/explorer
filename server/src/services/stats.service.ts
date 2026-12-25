@@ -31,7 +31,7 @@ const NOT_LEGACY_ADDRESS = {
 // Counts the D… addresses that match `filter`: every match, less the few that are not D… addresses.
 // Both are index counts. Asking for the address range and the filter together makes MongoDB fetch
 // each matching document, and for "has a balance" that is most of the collection.
-async function countLegacyAddresses(filter: Record<string, unknown>): Promise<number> {
+export async function countLegacyAddresses(filter: Record<string, unknown>): Promise<number> {
   const [all, other] = await Promise.all([
     Address.countDocuments(filter),
     Address.countDocuments({ ...filter, ...NOT_LEGACY_ADDRESS }),

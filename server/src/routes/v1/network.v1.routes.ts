@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { SyncState } from '../../models/SyncState';
 import { getChainTip } from '../../services/chainTip.service';
+import { dailyTrends, dailyTrendsCsv } from '../../services/dailyTrends.service';
 import { governanceService } from '../../services/governance.service';
 import { rpcService } from '../../services/rpc.service';
 import { withCachePolicy } from '../../middleware/cachePolicy';
@@ -170,6 +171,26 @@ router.get('/sporks', withCachePolicy('short'), async (_req: Request, res: Respo
     return res.json({ success: true, data });
   } catch (error) {
     return sendServiceUnavailable(res, 'Failed to fetch spork/governance snapshot', error);
+  }
+});
+
+const dailyQuerySchema = z.object({
+  days: z.enum(['30', '90', '365']).default('90'),
+  format: z.enum(['json', 'csv']).default('json'),
+});
+
+/** What the chain did on each finished day of a period. */
+router.get('/daily', withCachePolicy('medium'), async (req: Request, res: Response) => {
+  const parsed = dailyQuerySchema.safeParse({ days: req.query.days, format: req.query.format });
+  if (!parsed.success) return sendValidationError(res, 'days must be 30, 90 or 365, and format json or csv');
+  try {
+    const data = await dailyTrends.read(Number(parsed.data.days));
+    if (parsed.data.format === 'json') return res.json({ success: true, data });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="defcon-daily-${parsed.data.days}d.csv"`);
+    return res.send(dailyTrendsCsv(data.series));
+  } catch (error) {
+    return sendInternalError(res, 'Failed to read the daily figures of the chain', error);
   }
 });
 

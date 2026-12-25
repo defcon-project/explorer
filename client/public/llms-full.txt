@@ -123,6 +123,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/v1/address/:address/rewards
 - /api/v1/rewards/current
 - /api/v1/network/health
+- /api/v1/network/daily?days=30|90|365&format=json|csv (blocks, gaps, difficulty, transfers, stakers and new addresses of each day)
 - /api/v1/masternodes/health
 - /api/v1/masternodes/events
 - /api/v1/masternodes/bans/stats

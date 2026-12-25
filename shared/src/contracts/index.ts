@@ -12,4 +12,5 @@ export * from './dnsSeeder';
 export * from './search';
 export * from './stats';
 export * from './market';
+export * from './dailyTrends';
 

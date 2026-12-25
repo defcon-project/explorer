@@ -50,18 +50,12 @@ const TX_LIST_PROJECTION = {
   feeSat: 1,
   isCoinbase: 1,
   size: 1,
-  // Version 3 marks the special transactions, among them a masternode's provider transactions.
+  // What tells the kinds of transactions apart: isTransfer here, and the names on the page (classifyTransaction).
   version: 1,
-  // What the client needs to tell a stake from a transfer (classifyTransaction).
+  txType: 1,
   'vin.address': 1,
   'vout.valueSat': 1,
   'vout.scriptPubKey.type': 1,
-  'vout.scriptPubKey.addresses': { $slice: 1 },
-};
-
-// What isTransfer needs, so that only transfers are listed.
-const TRANSFER_PROJECTION = {
-  ...TX_LIST_PROJECTION,
   'vout.scriptPubKey.hex': 1,
   'vout.scriptPubKey.addresses': 1,
 };
@@ -141,13 +135,13 @@ type ListedTx = Record<string, unknown> & TransferTx & { blockheight: number };
 /**
  * The latest transactions that move coins (isTransfer), newest first and however old. They are read
  * from the transfers index, which leaves out the block rewards, stakes and protocol transactions in
- * between; what it still holds, such as a masternode's provider transaction, is sorted out here.
+ * between; what it still holds, such as a masternode's service update, is sorted out here.
  */
 async function latestTransfers(): Promise<ListedTx[]> {
   const found: ListedTx[] = [];
   const cursor = Transaction.find(transferCandidateFilter())
     .sort({ blockheight: -1, _id: -1 })
-    .select(TRANSFER_PROJECTION)
+    .select(TX_LIST_PROJECTION)
     .lean<ListedTx>()
     .cursor({ batchSize: TRANSFER_BATCH });
   try {
@@ -173,7 +167,7 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
       .select(BLOCK_LIST_PROJECTION)
       .lean<Array<Record<string, unknown> & { height: number; txids?: unknown }>>()
       .then(withBlockProducers),
-    Transaction.find().sort({ blockheight: -1, _id: -1 }).limit(TXS_LIMIT).select(TX_LIST_PROJECTION).lean(),
+    Transaction.find().sort({ blockheight: -1, _id: -1 }).limit(TXS_LIMIT).select(TX_LIST_PROJECTION).lean<ListedTx[]>(),
     latestTransfers(),
     SyncState.findOne({ key: 'main' }).lean(),
     rpcService.getBlockCount().catch(() => null),
@@ -183,8 +177,9 @@ async function buildDashboardPayload(): Promise<DashboardPayload> {
   const normalizedBlocks = blocks.map((block) =>
     withBlockConfirmations(normalizeBlockAmounts(block), bestHeight)
   );
-  const normalizeTx = (tx: Record<string, unknown> & { blockheight: number }) =>
-    withTxConfirmations(normalizeTransactionAmounts(tx, { maxVoutAddresses: 1 }), bestHeight);
+  // Every row says whether it moves coins. That is decided first: normalizing cuts the addresses.
+  const normalizeTx = (tx: ListedTx) =>
+    withTxConfirmations(normalizeTransactionAmounts({ ...tx, transfer: isTransfer(tx) }, { maxVoutAddresses: 1 }), bestHeight);
   const normalizedTxs = txs.map(normalizeTx);
   const transfers = latestTransferTxs.map(normalizeTx);
 

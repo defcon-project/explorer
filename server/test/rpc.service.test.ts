@@ -123,7 +123,7 @@ describe('rpc service', () => {
     await rpcService.getMempoolEntry('txid');
     await rpcService.getDifficulty();
     await rpcService.getNetworkHashPS();
-    await rpcService.getTxOutSetInfo();
+    await rpcService.getRawTransactionMulti(['txid', 'other']);
 
     expect(callSpy).toHaveBeenNthCalledWith(1, 'getblockcount');
     expect(callSpy).toHaveBeenNthCalledWith(2, 'getblockhash', [7]);
@@ -139,7 +139,8 @@ describe('rpc service', () => {
     expect(callSpy).toHaveBeenNthCalledWith(12, 'getmempoolentry', ['txid']);
     expect(callSpy).toHaveBeenNthCalledWith(13, 'getdifficulty');
     expect(callSpy).toHaveBeenNthCalledWith(14, 'getnetworkhashps', [120, -1]);
-    expect(callSpy).toHaveBeenNthCalledWith(15, 'gettxoutsetinfo');
+    // The key "0" stands for the mempool where a block's hash would name a block.
+    expect(callSpy).toHaveBeenNthCalledWith(15, 'getrawtransactionmulti', [{ '0': ['txid', 'other'] }, true]);
   });
 
   it('testConnection returns true on success and false on failure', async () => {

@@ -9,21 +9,29 @@ import { exactSat, type RoleTx } from './blockRoles';
  * - a transaction whose first output was stored without its script: nothing tells it from a stake;
  * - the chain's own transactions without inputs or outputs, such as quorum commitments;
  * - a transaction whose outputs are all worth nothing: only a fee left it, to nobody;
- * - a masternode's provider transaction (version 3) that pays back only to the addresses it spent
- *   from. DeFCoN Core's wallet funds a provider transaction from one address and sends the change
+ * - a special transaction, such as a masternode's service update, that pays back only to the
+ *   addresses it spent from. DeFCoN Core's wallet funds it from one address and sends the change
  *   back to that address (FundSpecialTx in src/rpc/evo.cpp), so only the fee left. One that also
  *   pays another address, as a registration that creates its collateral there does, moves coins.
  *
- * An ordinary transaction to its sender's own address stays: a user made it. Ordinary transactions
- * are version 2 in Core (CTransaction::CURRENT_VERSION); version 3 is the special transactions'.
+ * An ordinary transaction to its sender's own address stays: a user made it.
  *
  * The first two rules are also the transfers index's (transferCandidateFilter in models/Transaction.ts).
+ * The page takes the answer from here (`transfer`, `transfers`) and has no rule of its own.
  */
 export interface TransferTx extends RoleTx {
   version?: unknown;
+  txType?: unknown;
 }
 
-const SPECIAL_TX_VERSION = 3;
+/**
+ * Core's type of the transaction, 0 for an ordinary one. Without it, which is how transactions were
+ * stored before 2026-12, the version tells: Core's wallet makes ordinary transactions with version 2
+ * (CTransaction::CURRENT_VERSION), and version 3 is the special transactions'.
+ */
+function isSpecial({ txType, version }: TransferTx): boolean {
+  return typeof txType === 'number' ? txType !== 0 : version === 3;
+}
 
 export function isTransfer(tx: TransferTx | null | undefined): boolean {
   if (!tx || tx.isCoinbase === true) return false;
@@ -37,7 +45,7 @@ export function isTransfer(tx: TransferTx | null | undefined): boolean {
     return value != null && value > 0n;
   });
   if (!paysSomething) return false;
-  return !(tx.version === SPECIAL_TX_VERSION && paysOnlyItsInputs(tx));
+  return !(isSpecial(tx) && paysOnlyItsInputs(tx));
 }
 
 /**

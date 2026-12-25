@@ -211,6 +211,7 @@ const OVERVIEW_WITH_ROWS = {
   stats: { flow24h: FLOW, blockCount24h: 568 },
   blocks: Array.from({ length: 10 }, (_, n) => blockRow(n)),
   txs: Array.from({ length: 10 }, (_, n) => txRow(n)),
+  transfers: Array.from({ length: 10 }, (_, n) => txRow(n)),
 };
 const LOW_WINDOW = 500;
 // How far below the window the card still counts as near (useNearViewport's default).

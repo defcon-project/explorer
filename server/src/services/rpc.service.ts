@@ -208,6 +208,14 @@ class RpcService {
     return this.call('getrawtransaction', blockhash ? [txid, verbose, blockhash] : [txid, verbose]);
   }
 
+  /**
+   * Several transactions of the mempool in one call, by txid; "None" stands for one the node does not
+   * find. (Core takes at most 100 of them. The key is a block's hash, or "0" for the mempool.)
+   */
+  async getRawTransactionMulti(txids: string[]): Promise<Record<string, unknown>> {
+    return this.call<Record<string, unknown>>('getrawtransactionmulti', [{ '0': txids }, true]);
+  }
+
   async getBlockchainInfo(): Promise<unknown> {
     return this.call('getblockchaininfo');
   }
@@ -242,10 +250,6 @@ class RpcService {
 
   async getNetworkHashPS(blocks = 120, height = -1): Promise<number> {
     return this.call<number>('getnetworkhashps', [blocks, height]);
-  }
-
-  async getTxOutSetInfo(): Promise<unknown> {
-    return this.call('gettxoutsetinfo');
   }
 
   async testConnection(): Promise<boolean> {

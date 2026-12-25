@@ -82,6 +82,7 @@ const BLOCK_TX_LIST_PROJECTION = {
   feeSat: 1,
   size: 1,
   isCoinbase: 1,
+  txType: 1,
   'vout.valueSat': 1,
   'vout.scriptPubKey.addresses': { $slice: 1 },
 };

@@ -156,6 +156,30 @@ describe.skipIf(!baseUri)('network statistics counts with disposable MongoDB', (
     expect(fixture.expected).toEqual({ totalTransactions: 20_000, txCount24h: 14_400, totalAddresses: 6_666, newAddresses24h: 50, newAddresses7d: 300 });
   });
 
+  it('without the masternode list, asks the node for the count with the calls it has, one after the other', async () => {
+    vi.spyOn(masternodeService, 'fetchRawMasternodes').mockRejectedValue(new Error('no list'));
+    const call = vi.spyOn(rpcService, 'call').mockRejectedValue(new Error('Method not found'));
+
+    const stats = await getStatsData(true);
+
+    expect(call.mock.calls).toEqual([
+      ['masternodelist', ['status']],
+      ['masternodelist', ['full']],
+      ['masternode', ['count']],
+      ['protx', ['list', 'valid']],
+      ['protx', ['list', 'registered']],
+    ]);
+    // Nothing answered: the count is unknown, not 0.
+    expect(stats.masternodes).toBeUndefined();
+
+    // `masternode count` as Core gives it: every registered masternode, and those in service.
+    call.mockImplementation(async (method: string) => {
+      if (method === 'masternode') return { total: 5, enabled: 4 } as never;
+      throw new Error('Method not found');
+    });
+    expect((await getStatsData(true)).masternodes).toBe(4);
+  });
+
   it('does not read through every transaction or every address to count them', async () => {
     const db = mongoose.connection.db!;
     const watched = [Transaction.collection.collectionName, Address.collection.collectionName].map((name) => `${db.databaseName}.${name}`);

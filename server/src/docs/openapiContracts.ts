@@ -10,6 +10,7 @@ import {
   masternodeApiResponseSchema,
   masternodeDistributionApiResponseSchema,
   masternodeEventsApiResponseSchema,
+  masternodePaymentQueueApiResponseSchema,
   masternodeHealthApiResponseSchema,
   masternodeNodesApiResponseSchema,
   masternodeSummaryApiResponseSchema,
@@ -43,6 +44,7 @@ export type OpenApiContractName =
   | 'NodeInventoryApiResponse'
   | 'MasternodeHistoryApiResponse'
   | 'MasternodeEventsApiResponse'
+  | 'MasternodePaymentQueueApiResponse'
   | 'MasternodeHealthApiResponse'
   | 'BanWaveAnalysisApiResponse'
   | 'BanAttributionApiResponse'
@@ -73,6 +75,7 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   NodeInventoryApiResponse: toOpenApiSchema(nodeInventoryApiResponseSchema),
   MasternodeHistoryApiResponse: toOpenApiSchema(masternodeHistoryApiResponseSchema),
   MasternodeEventsApiResponse: toOpenApiSchema(masternodeEventsApiResponseSchema),
+  MasternodePaymentQueueApiResponse: toOpenApiSchema(masternodePaymentQueueApiResponseSchema),
   MasternodeHealthApiResponse: toOpenApiSchema(masternodeHealthApiResponseSchema),
   BanWaveAnalysisApiResponse: toOpenApiSchema(banWaveAnalysisApiResponseSchema),
   BanAttributionApiResponse: toOpenApiSchema(banAttributionApiResponseSchema),

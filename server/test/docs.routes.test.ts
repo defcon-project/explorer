@@ -34,6 +34,7 @@ describe('docs routes', () => {
       ['/api/v1/node-inventory', 'NodeInventoryApiResponse'],
       ['/api/v1/masternodes/{id}/history', 'MasternodeHistoryApiResponse'],
       ['/api/v1/masternodes/events', 'MasternodeEventsApiResponse'],
+      ['/api/v1/masternodes/payment-queue', 'MasternodePaymentQueueApiResponse'],
       ['/api/v1/masternodes/health', 'MasternodeHealthApiResponse'],
       ['/api/v1/masternodes/ban-waves', 'BanWaveAnalysisApiResponse'],
       ['/api/v1/masternodes/ban-attribution', 'BanAttributionApiResponse'],

@@ -1,5 +1,6 @@
 export * from './types';
 export * from './constants';
+export { expectedBlockTimeMs } from './blockTime';
 export { banAttributionApiResponseSchema } from './contracts/banAttribution';
 export { poseObservedEventsApiResponseSchema } from './contracts/poseTelemetry';
 export { dnsSeederNodesApiResponseSchema } from './contracts/dnsSeeder';
@@ -27,6 +28,8 @@ export type {
   MasternodeNodeContract,
   MasternodeNodesApiResponse,
   MasternodeNodesContract,
+  MasternodePaymentEntryContract,
+  MasternodePaymentQueueContract,
   MasternodePayloadContract,
   MasternodeProviderContract,
   MasternodeSummaryApiResponse,

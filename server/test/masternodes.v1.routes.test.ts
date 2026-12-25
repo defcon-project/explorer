@@ -17,6 +17,11 @@ import { resolvePoseEra } from '../src/services/poseEra.service';
 vi.mock('../src/services/masternode.service', () => ({
   getEnrichedNodes: vi.fn(),
 }));
+// The payment order has its own tests (paymentQueue.routes.test.ts).
+vi.mock('../src/services/paymentQueue.service', () => ({
+  getPaymentQueue: vi.fn(async () => { throw new Error('no payment order in these tests'); }),
+  getPayoutPlace: vi.fn(async () => ({ queuePosition: null, nextPayoutEta: null })),
+}));
 vi.mock('../src/services/poseEra.service', () => ({
   resolvePoseEra: vi.fn(),
 }));

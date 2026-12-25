@@ -1,0 +1,371 @@
+/* When a masternode is paid next: the card on its page and the queue on the Masternodes page. */
+
+.payout-card,
+.payout-queue {
+  position: relative;
+  margin-bottom: 1rem;
+  overflow: hidden;
+}
+
+.payout-queue {
+  margin-bottom: 1.5rem;
+}
+
+.payout-header {
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
+
+.payout-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.payout-state {
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+}
+
+/* The zone of the times, and the switch to UTC. */
+.payout-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  padding: 0.25rem 0.75rem;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.payout-zone:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.payout-zone svg {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+
+/* ---- The card on a masternode's page ---- */
+
+.payout-card {
+  border-color: color-mix(in oklab, var(--accent) 35%, var(--border));
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 55%),
+    var(--surface);
+}
+
+.payout-card[data-state='soon'],
+.payout-card[data-state='paid'] {
+  border-color: color-mix(in oklab, var(--success) 55%, var(--border));
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in oklab, var(--success) 18%, transparent), transparent 55%),
+    var(--surface);
+}
+
+.payout-card[data-state='none'] {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.payout-banner {
+  margin: 0 0 var(--space-4);
+  border-left: 3px solid var(--success);
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  padding: 0.6rem 0.9rem;
+  font-weight: 600;
+}
+
+.payout-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.payout-ring {
+  position: relative;
+  flex: 0 0 auto;
+  width: 148px;
+  height: 148px;
+}
+
+.payout-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The ring fills from the top. */
+  transform: rotate(-90deg);
+}
+
+.payout-ring-start {
+  stop-color: var(--accent);
+}
+
+.payout-ring-end {
+  stop-color: var(--success);
+}
+
+.payout-ring circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.payout-ring-track {
+  stroke: var(--border-soft);
+}
+
+.payout-ring-value {
+  stroke: url(#payout-ring-colour);
+  stroke-linecap: round;
+  stroke-dasharray: var(--payout-progress) 1;
+  transition: stroke-dasharray 0.8s var(--ease-standard);
+}
+
+/* A few blocks before the payment the ring glows, slowly up and down. */
+.payout-card[data-state='soon'] .payout-ring::before {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 18px 3px rgba(var(--success-rgb), 0.55), inset 0 0 18px 3px rgba(var(--success-rgb), 0.35);
+  animation: payout-glow 2.4s ease-in-out infinite;
+  content: '';
+}
+
+@keyframes payout-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.payout-ring-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.payout-ring-text strong {
+  font-size: 2.2rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout-ring-text span {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.payout-when {
+  min-width: 0;
+}
+
+.payout-when p {
+  margin: 0;
+}
+
+.payout-when .payout-time {
+  font-size: clamp(1.7rem, 5vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout-when .payout-ahead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+}
+
+.payout-amount {
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  padding: 0.15rem 0.7rem;
+  color: var(--success);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payout-when .payout-window {
+  margin-top: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.payout-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-5) 0 0;
+  border-top: 1px solid var(--border-soft);
+  padding-top: var(--space-4);
+}
+
+.payout-fact dt {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.payout-fact dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout-fact-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.payout-note {
+  margin: var(--space-4) 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.payout-late,
+.payout-outdated {
+  color: var(--warning);
+}
+
+/* It stands above what it is about. */
+.payout-outdated {
+  margin: 0 0 var(--space-4);
+}
+
+/* ---- The queue on the Masternodes page ---- */
+
+.payout-mine {
+  margin: 0 0 var(--space-3);
+  border: 1px solid color-mix(in oklab, var(--warning) 40%, var(--border));
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--warning) 8%, transparent);
+  padding: 0.65rem 0.9rem;
+}
+
+.payout-mine svg {
+  width: 16px;
+  height: 16px;
+  color: var(--warning);
+  vertical-align: -2px;
+}
+
+.payout-slots {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  /* Room for the focus ring and the glow, which the scroll box would cut. */
+  padding: 4px 4px var(--space-3);
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+}
+
+.payout-slot {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.payout-slot a {
+  display: grid;
+  gap: 0.15rem;
+  /* Wide enough for the longest IPv4 address and port. */
+  width: 196px;
+  height: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
+  padding: 0.7rem 0.8rem;
+  color: var(--text);
+}
+
+.payout-slot a:hover {
+  border-color: var(--accent);
+}
+
+.payout-slot-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout-slot-block svg {
+  width: 14px;
+  height: 14px;
+  color: var(--warning);
+}
+
+.payout-slot-node {
+  overflow: hidden;
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payout-slot-time {
+  margin-top: 0.2rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.payout-slot-ahead {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.payout-slot.is-mine a {
+  border-color: color-mix(in oklab, var(--warning) 60%, var(--border));
+  background: color-mix(in oklab, var(--warning) 9%, var(--surface-muted));
+}
+
+.payout-slot.is-next a {
+  border-color: var(--success);
+  background: color-mix(in oklab, var(--success) 12%, var(--surface-muted));
+}
+
+.payout-slot.is-next .payout-slot-block {
+  color: var(--success);
+}
+
+@media (max-width: 768px) {
+  .payout-zone {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  .payout-main {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .payout-when .payout-ahead {
+    justify-content: center;
+  }
+}

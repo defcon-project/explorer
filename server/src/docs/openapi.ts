@@ -336,6 +336,21 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/burn': {
+      get: {
+        tags: ['Transactions'],
+        summary: 'Burned coins: the sum, the list and what waits for a block',
+        description:
+          'Two outputs burn, when they have an amount: one that pays the burn address, and one that holds the burn script itself. ' +
+          'total and burns count blocks only; pending waits in the mempool and is null when the node does not answer. Amounts are ' +
+          'whole satoshis as text. See docs/api.md, "Burned coins".',
+        parameters: [{ $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/Limit' }],
+        responses: {
+          200: OpenApiResponses.ok,
+          400: OpenApiResponses.badRequest,
+        },
+      },
+    },
     '/api/mempool': {
       get: {
         tags: ['Mempool'],

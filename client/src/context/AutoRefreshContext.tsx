@@ -14,7 +14,7 @@ import type {
 const WS_RECONNECT_BASE_MS = 1000;
 const WS_RECONNECT_MAX_MS = 15_000;
 const REALTIME_SAFETY_REFRESH_MS = 60_000;
-// The open transaction, block, address and masternode pages. A key matches every query that starts
+// The open transaction, block, address, masternode and burn pages. A key matches every query that starts
 // with it, and only the queries of the page on screen are asked again ('active').
 const DETAIL_PAGE_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
   ['tx'],
@@ -23,6 +23,7 @@ const DETAIL_PAGE_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
   ['address'],
   ['address-txs'],
   ['masternode'],
+  ['burn'],
 ];
 const BLOCK_EVENT_REFRESH_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
   ['dashboard-overview'],

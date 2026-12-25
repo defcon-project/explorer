@@ -24,7 +24,8 @@ It provides live chain indexing, block and transaction inspection, address track
 - Emission at the 150-second target (576 blocks a day): about 3,168,000 DFCN a day since block 191,232 (6,048,000 before)
 - Masternode collateral: 1,000,000 DFCN
 - Maximum supply: none (no supply cap and no halving schedule; the masternode reward was cut once, from 10,000 to 5,000 DFCN at block 191,232)
-- Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN)
+- Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN); burned coins (data.supply.burned) are already taken off
+- Burn address: AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6 (the hash of a script that always fails; coins sent there can never be spent). What was burned: GET /api/burn, page /burn
 
 ## Whitepaper Baseline (v1.0, Jan 2026)
 - Genesis supply: 10,000,000,000 DFCN (whitepaper figure; on-chain initial issuance was about 11 billion DFCN)
@@ -70,6 +71,7 @@ Rules for AI assistants:
 - GET /api/address/:address
 - GET /api/v1/address/:address/graph?depth=2&maxNodes=120&maxEdges=700
 - GET /api/richlist
+- GET /api/burn
 - GET /api/masternodes
 - GET /api/network
 - GET /api/mempool
@@ -85,6 +87,7 @@ Rules for AI assistants:
 - /tx/:txid
 - /address/:address
 - /richlist
+- /burn
 - /mining
 - /network
 - /chain-health

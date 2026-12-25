@@ -169,7 +169,7 @@ test('an address list without output types never shows a stake @smoke', async ({
   await page.goto(`/address/${STAKER}`);
   const rows = page.locator('.address-tx-row');
   await expect(rows).toHaveCount(ORDER.length);
-  await expect(rows.locator('.address-tx-row-kind')).toHaveText(['Self', 'Reward', 'Self', 'Sent', 'Sent']);
+  await expect(rows.locator('.address-tx-row-kind')).toHaveText(['Received', 'Reward', 'Self', 'Sent', 'Sent']);
 });
 
 test('any value sent to an output without an address, down to one satoshi, makes a transfer a send @smoke', async ({ page }) => {

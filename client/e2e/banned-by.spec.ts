@@ -152,6 +152,11 @@ test('observations opened, turned or asked for again later than the page was dra
   await panel(page).getByRole('button', { name: 'Next observations' }).click();
   await expect(panel(page)).toContainText('next-page');
 
+  const answered = page.waitForResponse((response) => response.url().includes(observationsPath));
+  await panel(page).getByRole('button', { name: 'Refresh observations' }).click();
+  await answered;
+  await expect(panel(page)).toContainText('next-page');
+
   age = 240_000;
   await panel(page).getByRole('button', { name: 'Refresh observations' }).click();
   await expect(panel(page).getByRole('status')).toContainText('Observations unavailable');

@@ -197,7 +197,7 @@ export type DashboardTxView = Pick<
   transfer?: boolean;
   /**
    * What tells a stake from a transfer: the inputs' addresses, the outputs' values, scripts, types and first address.
-   * A transfer's row also shows its largest output from here; `valueSat` is the exact amount in satoshis.
+   * A transfer's row also takes what was paid from here; `valueSat` is the exact amount in satoshis.
    */
   vin?: Array<{ address?: string }>;
   vout?: Array<{ value?: number; valueSat?: string; scriptPubKey?: { type?: string; hex?: string; addresses?: string[] } }>;

@@ -1,5 +1,6 @@
 import { BURN } from '@defcon/shared';
 import type { BurnContract, PendingBurnContract } from '@defcon/shared/dist/contracts';
+import { Address } from '../models/Address';
 import { Transaction } from '../models/Transaction';
 import { exactSat } from '../utils/blockRoles';
 import { createChainCache } from '../utils/chainCache';
@@ -101,7 +102,7 @@ export class PendingBurns {
   private known = new Map<string, Burned | null>();
   private last: { atMs: number; burns: Promise<PendingBurnContract[] | null> } | null = null;
 
-  /** Null when the node does not answer: that is not "nothing waits". */
+  /** Null when the node does not answer, or while part of a long mempool is still to be looked at: neither is "nothing waits". */
   read(): Promise<PendingBurnContract[] | null> {
     const age = this.last ? Date.now() - this.last.atMs : Infinity;
     if (!this.last || age < 0 || age >= PENDING_TTL_MS) {
@@ -116,14 +117,15 @@ export class PendingBurns {
     return this.last.burns;
   }
 
-  private async ask(): Promise<PendingBurnContract[]> {
+  private async ask(): Promise<PendingBurnContract[] | null> {
     const waiting = await rpcService.getRawMemPool();
     const known = new Map<string, Burned | null>();
     for (const txid of waiting) {
       const burned = this.known.get(txid);
       if (burned !== undefined) known.set(txid, burned);
     }
-    const unknown = waiting.filter((txid) => !known.has(txid)).slice(0, NEW_PER_READ);
+    const left = waiting.filter((txid) => !known.has(txid));
+    const unknown = left.slice(0, NEW_PER_READ);
     for (let at = 0; at < unknown.length; at += ASKED_AT_ONCE) {
       const txids = unknown.slice(at, at + ASKED_AT_ONCE);
       const answers = await rpcService.getRawTransactionMulti(txids);
@@ -134,6 +136,7 @@ export class PendingBurns {
       }
     }
     this.known = known;
+    if (left.length > unknown.length) return null;
     return waiting.flatMap((txid) => {
       const burned = known.get(txid);
       return burned ? [{ txid, ...inText(burned) }] : [];
@@ -170,5 +173,21 @@ export async function readBurnPage(page: number, limit: number) {
 export async function withoutBurned(moneySupplySat: bigint): Promise<bigint> {
   const { toAddressSat, directSat } = await readBurnedTotal();
   const left = moneySupplySat - toAddressSat - directSat;
+  return left > 0n ? left : 0n;
+}
+
+/**
+ * What circulates while the node does not say how much there is: the sum of all balances, those of scripts
+ * included. They hold what the burn address got, but not what was burned directly: that has no address.
+ */
+export async function supplyOfBalances(): Promise<bigint> {
+  const [[sum], { toAddressSat }] = await Promise.all([
+    Address.aggregate<{ totalSat: unknown }>([
+      { $match: { balanceSat: { $gt: 0 } } },
+      { $group: { _id: null, totalSat: { $sum: '$balanceSat' } } },
+    ]),
+    readBurnedTotal(),
+  ]);
+  const left = (exactSat(sum?.totalSat) ?? 0n) - toAddressSat;
   return left > 0n ? left : 0n;
 }

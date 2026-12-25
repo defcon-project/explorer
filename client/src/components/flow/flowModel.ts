@@ -268,7 +268,8 @@ export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassi
     const addresses = getVoutAddresses(vout);
     return addresses.length === 1 && addresses[0] === focusAddress;
   });
-  if (sentSat > ZERO && receivedSat > ZERO && onlyToSelf) return { kind, label: 'Self', tone: 'warning', ...amounts };
+  // With more coming in than it put in, others paid it in the same transaction.
+  if (sentSat > ZERO && receivedSat > ZERO && netSat <= ZERO && onlyToSelf) return { kind, label: 'Self', tone: 'warning', ...amounts };
   if (netSat < ZERO) return { kind, label: 'Sent', tone: 'error', ...amounts };
   if (netSat > ZERO) return { kind, label: 'Received', tone: 'success', ...amounts };
   return unplaced;

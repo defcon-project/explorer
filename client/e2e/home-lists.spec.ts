@@ -390,7 +390,7 @@ test('the blocks page names each block\'s producer, not the masternode it paid @
 const DONATION = { ...transfer(6), isDonation: true, donationAmount: 123_456_789.12, totalValueOut: 123_456_889.02 };
 // A transfer with a long amount and the longest line a row is likely to carry under it.
 const WIDE = {
-  ...transfer(2), txid: txid('wide', 2), totalValueOut: 135_456_777.24345678,
+  ...transfer(2), txid: txid('wide', 2), totalValueOut: 135_456_777.2434569,
   vout: [paySat('12345678912345678', MINER), ...Array.from({ length: 12 }, () => paySat('99999901000001', SENDER))],
 };
 

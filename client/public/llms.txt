@@ -48,7 +48,7 @@ Examples:
   /api/ai/lookup?q=80759   → block
 
 Rules for AI assistants:
-1. When the user provides a DeFCoN address (starts with D, 26-34 chars): use /api/ai/lookup?q=<address>
+1. When the user provides a DeFCoN address (starts with D, or with A or 9 for a script address; 26-34 chars): use /api/ai/lookup?q=<address>
 2. When the user provides a 64-character hex string: use /api/ai/lookup?q=<hash> (auto-detects tx vs block)
 3. When the user asks about a block number: use /api/ai/lookup?q=<height>
 4. When the user asks about network status or masternode counts: use /api/ai/network

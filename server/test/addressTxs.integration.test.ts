@@ -3,10 +3,12 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import addressRoutes from '../src/routes/addresses.routes';
+import addressV1Routes from '../src/routes/v1/address.v1.routes';
 import transactionsRoutes from '../src/routes/transactions.routes';
 import { Address } from '../src/models/Address';
 import { Transaction } from '../src/models/Transaction';
 import * as chainTipService from '../src/services/chainTip.service';
+import { base58CheckEncode } from '../src/utils/addressEncoding';
 
 // This suite requires an explicitly supplied disposable localhost database.
 // The normal unit suite must never connect to an operator's configured MongoDB.
@@ -14,7 +16,10 @@ const baseUri = process.env.TEST_POSE_MONGO_URI;
 
 const STAKER = 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj';
 const MINER = 'D8e1nUDayNHvXSYZPv1QECNcSgCxgsXw9d';
-const OTHER = 'D11111111111111111111111111111111';
+const OTHER = 'DKgo69ycaxuut3QxaTSfyqbkFvyRvvq8Hf';
+// Addresses of scripts (P2SH): the burn address, and one that starts with a 9.
+const SCRIPT = 'AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6';
+const SCRIPT_NINE = '9xS824QLL9LCpYBk5r8yThrArLptB8pVYv';
 const dec = (sat: string) => mongoose.Types.Decimal128.fromString(sat);
 const out = (sat: string, address?: string, type = address ? 'pubkeyhash' : 'nonstandard') => ({
   valueSat: dec(sat),
@@ -65,6 +70,7 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
   const app = express();
   app.use('/api/address', addressRoutes);
   app.use('/api/tx', transactionsRoutes);
+  app.use('/api/v1/address', addressV1Routes);
 
   beforeAll(async () => {
     if (!baseUri || !/^mongodb:\/\/127\.0\.0\.1:\d+\/deftrack_pose_test_[a-f0-9]+$/.test(baseUri)) {
@@ -114,8 +120,42 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     expect(transfer).toMatchObject({ isCoinbase: false, totalValueIn: 500, feeSat: '10000', fee: 0.0001 });
   });
 
+  it('shows an address of a script like any other, on every endpoint', async () => {
+    await Transaction.create({
+      txid: 'd'.repeat(64), blockhash: '9'.repeat(64), blockheight: 306, blocktime: 1_800_000_000, isCoinbase: false,
+      vin: [{ txid: 'f'.repeat(64), vout: 0, address: OTHER, valueSat: dec('300000000') }],
+      vout: [
+        { valueSat: dec('100000000'), scriptPubKey: { type: 'scripthash', hex: 'a914d6fbd0c9b807b4ce4dae9711413268d4b27bc42c87', addresses: [SCRIPT] } },
+        { valueSat: dec('199999777'), scriptPubKey: { type: 'pubkeyhash', hex: '76a914', addresses: [OTHER] } },
+      ],
+      totalValueInSat: dec('300000000'), totalValueOutSat: dec('299999777'), feeSat: dec('223'), involvedAddresses: [OTHER, SCRIPT],
+    });
+    await Address.create({ address: SCRIPT, balanceSat: dec('100000000'), totalReceivedSat: dec('100000000'), txCount: 1 });
+    const get = (path: string) => request(app).get(path);
+
+    expect((await get(`/api/address/${SCRIPT}`)).body.data).toMatchObject({ address: SCRIPT, balance: 1, txCount: 1 });
+    expect((await get(`/api/address/${SCRIPT}/balance`)).body.data).toMatchObject({ balanceSat: '100000000', totalSentSat: '0' });
+    expect((await get(`/api/address/${SCRIPT}/txs`)).body.data.map((tx: { txid: string }) => tx.txid)).toEqual(['d'.repeat(64)]);
+    expect((await get(`/api/address/${SCRIPT}/txs?kind=received`)).body.pagination.total).toBe(1);
+    expect((await get(`/api/v1/address/${SCRIPT}/export.csv`)).text).toContain('d'.repeat(64));
+    const graph = (await get(`/api/v1/address/${OTHER}/graph`)).body.data;
+    expect(graph.nodes.map((node: { address: string }) => node.address)).toContain(SCRIPT);
+    // One that the chain has not seen is unknown, not wrong.
+    expect((await get(`/api/address/${SCRIPT_NINE}`)).status).toBe(404);
+    expect((await get(`/api/address/${SCRIPT_NINE}/txs`)).body).toMatchObject({ success: true, data: [] });
+  });
+
+  it('refuses an address with a wrong checksum on every endpoint', async () => {
+    for (const address of ['AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW7', 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rk']) {
+      for (const path of [`/api/address/${address}`, `/api/address/${address}/balance`, `/api/address/${address}/txs`, `/api/v1/address/${address}/graph`, `/api/v1/address/${address}/rewards`, `/api/v1/address/${address}/export.csv`]) {
+        const res = await request(app).get(path);
+        expect({ path, status: res.status, message: res.body.error?.message }).toEqual({ path, status: 400, message: 'Invalid address checksum' });
+      }
+    }
+  });
+
   it('lists every address of a shared output, at most 20, and nothing more for an output of one address', async () => {
-    const keys = Array.from({ length: 21 }, (_, n) => `D${String(n).padStart(33, '1')}`);
+    const keys = Array.from({ length: 21 }, (_, n) => base58CheckEncode(Buffer.concat([Buffer.from([30]), Buffer.alloc(20, n)])));
     const shared = (txid: string, addresses: string[]) => ({
       txid: txid.repeat(64), blockhash: '9'.repeat(64), blockheight: 305, blocktime: 1_800_000_000, isCoinbase: false,
       vin: [{ txid: 'f'.repeat(64), vout: 0, address: OTHER, valueSat: dec('500') }],

@@ -1,10 +1,7 @@
 import type { Response } from 'express';
 import { z } from 'zod';
-import { COIN } from '@defcon/shared';
+import { readAddress } from './address';
 import { logger } from './logger';
-
-// Base58 character set (no 0, O, I, l)
-const BASE58_REGEX = /^[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]+$/;
 
 const optionalQueryInt = (min: number, max: number) =>
   z.preprocess(
@@ -21,13 +18,10 @@ export const txidParamSchema = z.object({
 });
 
 export const addressParamSchema = z.object({
-  address: z
-    .string()
-    .trim()
-    .min(26, 'Address is too short')
-    .max(35, 'Address is too long')
-    .refine((addr) => addr.startsWith(COIN.ADDRESS_PREFIX), 'Invalid address prefix')
-    .refine((addr) => BASE58_REGEX.test(addr), 'Invalid address characters'),
+  address: z.string().trim().superRefine((address, ctx) => {
+    const { message } = readAddress(address);
+    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+  }),
 });
 
 export const hashOrHeightParamSchema = z.object({

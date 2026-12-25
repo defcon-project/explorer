@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { isAddress } from '@defcon/shared';
 import { HiOutlineMagnifyingGlass } from 'react-icons/hi2';
 import { fetchSearch } from '../services/api';
 import StatePanel from '../components/ui/StatePanel';
@@ -8,7 +9,6 @@ import {
   errorStatus,
   getErrorMessage,
   isNotFoundError,
-  looksLikeDfcnAddress,
   retryFailedRequestOnce,
 } from '../components/flow/flowModel';
 import { addressPath, blockPath, txPath } from '../utils/routes';
@@ -31,7 +31,7 @@ function directPath(query: string): string | null {
     const height = Number(query);
     return height <= MAX_SEARCH_HEIGHT ? blockPath(height) : null;
   }
-  return looksLikeDfcnAddress(query) ? addressPath(query) : null;
+  return isAddress(query) ? addressPath(query) : null;
 }
 
 /**

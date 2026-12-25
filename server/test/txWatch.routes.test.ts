@@ -302,7 +302,7 @@ describe('a transaction that waits for a block, in the answers', () => {
 
       const storedTx = await get('/api/search').query({ q: txid(1) });
       const height = await get('/api/search').query({ q: `9${serial}00000` });
-      const address = await get('/api/search').query({ q: 'D11111111111111111111111111' });
+      const address = await get('/api/search').query({ q: 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj' });
 
       expect(storedTx.status).toBe(200);
       expect(storedTx.headers['cache-control']).toMatch(SHORT_CACHE);

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isAddress } from '@defcon/shared';
 import { createBrowserStore } from './browserStore';
 
 /**
@@ -11,7 +12,6 @@ export const MAX_LABEL_LENGTH = 40;
 /** A file of 200 labels is about 25 kB; anything much larger is not one. */
 export const MAX_FILE_BYTES = 200_000;
 
-const ADDRESS = /^D[1-9A-HJ-NP-Za-km-z]{25,34}$/;
 const PRO_TX = /^[0-9a-f]{64}$/;
 const FILE_KIND = 'deftrack-own-labels';
 
@@ -19,10 +19,10 @@ export type OwnLabels = ReadonlyMap<string, string>;
 
 /** A proTxHash can be written in capitals; an address is another one in other letters. */
 const idOf = (id: string) => (/^[0-9a-fA-F]{64}$/.test(id) ? id.toLowerCase() : id);
-const isId = (id: string) => ADDRESS.test(id) || PRO_TX.test(id);
+const isId = (id: string) => PRO_TX.test(id) || isAddress(id);
 
 /** Whether this is an address, or a masternode's proTxHash: a page can also be opened with anything else. */
-export const canBeNamed = (id: string, what: 'address' | 'masternode') => (what === 'address' ? ADDRESS : PRO_TX).test(idOf(id));
+export const canBeNamed = (id: string, what: 'address' | 'masternode') => (what === 'address' ? isAddress(id) : PRO_TX.test(idOf(id)));
 
 /** Control characters, half characters, and marks nobody sees that turn the text around them. */
 const UNSEEN = /[\p{Cc}\p{Cs}\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/gu;

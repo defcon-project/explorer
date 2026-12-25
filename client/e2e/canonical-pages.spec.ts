@@ -8,8 +8,8 @@ import { openHeaderSearch } from './headerSearch';
 const BLOCK_TIME = 1_788_609_600; // 2026-09-05 12:00:00 UTC
 const HASH = 'a'.repeat(64);
 const TXID = 'c'.repeat(64);
-const SENDER = `D${'S'.repeat(33)}`;
-const RECIPIENT = `D${'R'.repeat(33)}`;
+const SENDER = 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj';
+const RECIPIENT = 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ';
 
 function block(height: number) {
   return {
@@ -231,6 +231,39 @@ test('a block height or a well-formed address opens its own page without a searc
   await expect(page.getByText('No results found')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/search\\?q=${notAnAddress}$`));
   expect(searches.count).toBe(2);
+  // Nor is one with a letter mistyped: its checksum tells.
+  await page.goto(`/search?q=${RECIPIENT.slice(0, -1)}a`);
+  await expect(page.getByText('No results found')).toBeVisible();
+  expect(searches.count).toBe(3);
+});
+
+test('the address of a script, which starts with an A or a 9, opens and can be named like any other @smoke', async ({ page }) => {
+  const scripts = ['AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6', '9xS824QLL9LCpYBk5r8yThrArLptB8pVYv'];
+  await stubApi(page, Object.fromEntries(scripts.flatMap((address) => [
+    [`/api/address/${address}`, { success: true, data: { address, balance: 1, totalReceived: 1, totalSent: 0, txCount: 1, balanceSat: '100000000', totalReceivedSat: '100000000', totalSentSat: '0' } }],
+    [`/api/address/${address}/txs`, { success: true, data: [], pagination: { page: 1, limit: 20, total: 0, pages: 0 } }],
+  ])));
+  const searches = countRequests(page, '/api/search');
+
+  for (const address of scripts) {
+    await page.goto('/about');
+    const search = await openHeaderSearch(page);
+    await search.fill(address);
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/address/${address}$`));
+    await expect(page.getByRole('heading', { name: address, exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add a label' })).toBeVisible();
+  }
+  expect(searches.count).toBe(0);
+
+  // The wallet map takes them as well, and no text that only looks like an address.
+  await page.goto('/bubblemaps');
+  const wallet = page.locator('.bubblemaps-input');
+  const show = page.getByRole('button', { name: 'Analyze', exact: true });
+  for (const [text, taken] of [[scripts[0], true], [`1${scripts[0]}`, false], [`${scripts[0].slice(0, -1)}7`, false], [scripts[1], true]] as const) {
+    await wallet.fill(text);
+    await expect(show, text).toBeEnabled({ enabled: taken });
+  }
 });
 
 test('a failing search keeps the value on the search page and offers to try again @smoke', async ({ page }) => {

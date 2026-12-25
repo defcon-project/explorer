@@ -7,6 +7,7 @@ import { getChainTip } from '../services/chainTip.service';
 import { getEnrichedPayload } from '../services/masternode.service';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
+import { isNetworkAddress } from '../utils/address';
 import { satToString, type SatLike } from '../utils/amounts';
 import { sendInternalError } from '../utils/validation';
 
@@ -37,11 +38,6 @@ function unixToIso(ts: number | null | undefined): string | null {
   return new Date(ts * 1000).toISOString();
 }
 
-// DeFCoN address: starts with D, 26–34 base58 chars
-function isAddress(q: string): boolean {
-  return /^D[1-9A-HJ-NP-Za-km-z]{25,33}$/.test(q);
-}
-
 // 64-char hex = tx hash OR block hash
 function isHex64(q: string): boolean {
   return /^[0-9a-fA-F]{64}$/.test(q);
@@ -70,7 +66,7 @@ router.get('/lookup', withCachePolicy('short'), async (req: Request, res: Respon
 
   try {
     // ── Address ──────────────────────────────────────────────────────────────
-    if (isAddress(q)) {
+    if (isNetworkAddress(q)) {
       const addr = await Address.findOne({ address: q })
         .select({ address: 1, balanceSat: 1, totalReceivedSat: 1, totalSentSat: 1, txCount: 1, firstSeen: 1, lastSeen: 1 })
         .lean<Record<string, unknown>>();
@@ -194,7 +190,7 @@ router.get('/lookup', withCachePolicy('short'), async (req: Request, res: Respon
 
     return res.status(400).json({
       success: false,
-      error: 'Unrecognized query format. Provide a DeFCoN address (starts with D), a 64-character hex hash, or a block height number.',
+      error: 'Unrecognized query format. Provide a DeFCoN address (starts with D, or with A or 9 for a script address), a 64-character hex hash, or a block height number.',
     });
   } catch (err) {
     return sendInternalError(res, 'AI endpoint failed', err);

@@ -3,7 +3,6 @@ import { pipeline } from 'node:stream/promises';
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { COIN } from '@defcon/shared';
 import { config } from '../../config';
 import { addressTxFilterSchema } from '../../domain/transactions/addressTxFilter';
 import { Address } from '../../models/Address';
@@ -136,14 +135,13 @@ const graphQuerySchema = z.object({
   ),
 });
 
+/**
+ * An output that pays a bare key has the key, 66 letters or more, where others have an address: it has no page, and
+ * no place in the graph. The length tells the two apart. These are the node's own words, thousands of them for one
+ * graph, so their checksums are not worked out again.
+ */
 function isGraphAddressCandidate(address: unknown): address is string {
-  if (typeof address !== 'string') return false;
-  const trimmed = address.trim();
-  return (
-    trimmed.length >= 26 &&
-    trimmed.length <= 35 &&
-    trimmed.startsWith(COIN.ADDRESS_PREFIX)
-  );
+  return typeof address === 'string' && address.length >= 26 && address.length <= 35;
 }
 
 function addToBigIntMap(target: Map<string, bigint>, key: string, amount: bigint): void {

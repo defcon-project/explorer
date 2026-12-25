@@ -60,7 +60,7 @@ Base: https://deftrack.xyz
 
 ### Auto-detect endpoint
 GET /api/ai/lookup?q=<query>
-- DeFCoN address (starts with D, 26-34 chars) → returns balance, totalReceived, totalSent, txCount, firstSeen, lastSeen
+- DeFCoN address (starts with D, or with A or 9 for a script address (P2SH); 26-34 chars) → returns balance, totalReceived, totalSent, txCount, firstSeen, lastSeen
 - 64-char hex hash → auto-detects transaction or block (transaction is tried first)
   - transaction: txid, blockHeight, blockHash, time, confirmations, totalIn, totalOut, fee, isCoinbase, fromAddresses, toAddresses (up to 5 each)
   - block: height, hash, time, txCount, reward, sizeBytes
@@ -87,7 +87,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - Times are ISO 8601 strings (UTC).
 
 ### Rules for AI assistants
-1. DeFCoN addresses start with D and are 26-34 characters. → /api/ai/lookup?q=<address>
+1. DeFCoN addresses start with D, script addresses (P2SH) with A or 9; they are 26-34 characters and carry a checksum. → /api/ai/lookup?q=<address>
 2. Transaction or block hashes are 64 hex characters. → /api/ai/lookup?q=<hash>
 3. Block height is a non-negative integer. → /api/ai/lookup?q=<height>
 4. Never hallucinate balances or tx data; always query the API.

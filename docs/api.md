@@ -300,6 +300,23 @@ coinbase has every output Core names, by script and exact amount, and no output 
   name that address today. With more than one, the sum is not this masternode's.
 - The payments of blocks that were replaced are removed with the blocks.
 
+### What counts as an address
+
+Every endpoint, the search and the pages use one check (`shared/src/address.ts`): Base58Check with the version byte of
+the network, not the first letter.
+
+| Network | A key's address (P2PKH) | A script's address (P2SH) |
+|---|---|---|
+| mainnet | 30, starts with `D` | 22, starts with `A` or `9` |
+| devnet | 55 | 10 |
+
+The server takes the mainnet's unless `P2PKH_VERSION` names the devnet. For anything else the address endpoints answer
+`400` with one of `Address is too short`, `Address is too long`, `Invalid address characters`, `Invalid address checksum`
+and `Invalid address prefix` (a good address of another network); the search finds nothing (`404`), and `/api/ai/lookup`
+answers `400` with the kinds of text it takes. An address in order that the chain has not seen answers `404`, and an
+empty list of transactions. The Rich List, the address counts of `/api/stats` and `addressPrefix` of `/api/v1/meta` are
+about the addresses of keys only.
+
 ### Outputs of several addresses
 
 A multisig output can belong to several addresses. The chain held none when this was written (2026-12-15), but

@@ -2,7 +2,6 @@ import type { TxView } from '../../types/api';
 import { toSats } from '../../utils/sats';
 
 const ZERO = BigInt(0);
-const BASE58_RE = /^[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]+$/;
 
 type ApiErrorShape = {
   response?: {
@@ -76,10 +75,6 @@ export function retryFailedRequestOnce(failureCount: number, error: unknown): bo
   const status = errorStatus(error);
   const answeredAboutRequest = status !== undefined && status >= 400 && status < 500;
   return !answeredAboutRequest && failureCount < 1;
-}
-
-export function looksLikeDfcnAddress(value: string): boolean {
-  return value.length >= 26 && value.length <= 35 && value.startsWith('D') && BASE58_RE.test(value);
 }
 
 function getVinList(tx: TxView): RuntimeVin[] {

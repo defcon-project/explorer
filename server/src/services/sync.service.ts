@@ -51,6 +51,12 @@ interface StoredVin {
   address?: string;
 }
 
+/** The node's final word that it has no such transaction to give. Every other error may pass: it is down, busy or still indexing. */
+const HAS_NO_SUCH_TX = /No such mempool|genesis block coinbase/;
+const STILL_INDEXING = /in the process of being indexed/;
+/** How often one run follows the node to another chain before it leaves the rest to the next run. */
+const MAX_CHAIN_CHANGES = 5;
+
 interface ProcessedBlockSummary {
   hash: string;
   height: number;
@@ -853,11 +859,26 @@ class SyncService {
       // Process blocks one by one so progress state stays crash-resilient.
       let currentHeight = catchUpPlan.startHeight;
       let lastCheckpointAt = Date.now();
+      let chainChanges = 0;
 
       while (currentHeight <= daemonHeight) {
         // A requested stop takes effect between blocks, never in the middle of one.
         if (this.stopRequested) break;
         const processedBlock = await this.processBlock(currentHeight);
+        if (!processedBlock) {
+          // Nothing of this block was written: it stands on another chain than what is stored. The replaced
+          // blocks go, and the run goes on after the last common one.
+          chainChanges += 1;
+          if (chainChanges > MAX_CHAIN_CHANGES) throw new Error('The node keeps changing its chain');
+          const kept = await this.reorgHandler.leaveOldChain(currentHeight);
+          const keptBlock = await Block.findOne({ height: kept }).select({ hash: 1 }).lean<{ hash: string }>();
+          lastHash = keptBlock?.hash ?? '';
+          lastKnownSyncedHeight = kept;
+          currentHeight = kept + 1;
+          // The new chain may be shorter: a chain wins by its work, not by its blocks.
+          daemonHeight = await rpcService.getBlockCount();
+          continue;
+        }
         lastHash = processedBlock.hash;
         lastKnownSyncedHeight = currentHeight;
         invalidateChainTip();
@@ -975,7 +996,8 @@ class SyncService {
 
   // ── Block Processing ────────────────────────────────────────────
 
-  private async processBlock(height: number): Promise<ProcessedBlockSummary> {
+  /** Stores the node's block at `height`. Null, with nothing written, when it does not fit the chain that is stored. */
+  private async processBlock(height: number): Promise<ProcessedBlockSummary | null> {
     const hash = await rpcService.getBlockHash(height);
 
     const existingBlock = await Block.findOne({ height })
@@ -1021,6 +1043,8 @@ class SyncService {
     } else {
       rpcBlock = (await rpcService.getBlock(hash, 1)) as RpcBlock;
     }
+
+    if (!(await this.reorgHandler.fits(rpcBlock))) return null;
 
     // From here on the block is written piece by piece: each transaction (marked as applied), then
     // the block's balance changes, then the block. Mark the block as in progress before the first
@@ -1380,7 +1404,12 @@ class SyncService {
         try {
           const rawTx = (await rpcService.getRawTransaction(txid, true)) as RpcTransaction;
           return { txid, rawTx };
-        } catch {
+        } catch (error) {
+          // A stored transaction is not read again, so what is missing now stays missing for good: the balances of
+          // its addresses would never get this change. While the node may still answer, the block has to wait.
+          const message = String((error as Error)?.message);
+          if (!HAS_NO_SUCH_TX.test(message) || STILL_INDEXING.test(message)) throw error;
+          logger.warn(`The node does not know transaction ${txid}, which is spent here; the balances leave out the transaction that spends it.`);
           return null;
         }
       })

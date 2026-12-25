@@ -190,6 +190,7 @@ describe('ReorgHandler', () => {
       if (q.height === 49) {
         return mockLeanQuery({ height: 49, hash: 'old-49' }) as never;
       }
+      if (Object.keys(query as object).length === 0) return mockSortedSelectLeanQuery({ height: 50, hash: 'local-50' }) as never;
       throw new Error('Unexpected Block.findOne call');
     });
 

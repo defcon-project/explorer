@@ -195,11 +195,18 @@ export async function fetchAddressGraph(
   return data.data;
 }
 
-export async function fetchAddressTxs(address: string, page = 1, limit = 20) {
+/** `kind`, `from` and `to` keep a part of the list; one that is left out filters nothing. */
+export async function fetchAddressTxs(address: string, page = 1, limit = 20, filter: { kind?: string; from?: string; to?: string } = {}) {
   const { data } = await api.get<PaginatedApiEnvelope<TxView>>(`/address/${address}/txs`, {
-    params: { page, limit },
+    params: { page, limit, ...filter },
   });
   return data;
+}
+
+/** The same transactions as a file. */
+export function addressTxsCsvUrl(address: string, { kind, from, to }: { kind?: string; from?: string; to?: string }): string {
+  const query = new URLSearchParams({ ...(kind && { kind }), ...(from && { from }), ...(to && { to }) }).toString();
+  return `${API_BASE}/api/v1/address/${encodeURIComponent(address)}/export.csv${query && `?${query}`}`;
 }
 
 export async function fetchRichList(page = 1, limit = 100) {

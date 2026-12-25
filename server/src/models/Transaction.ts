@@ -107,11 +107,14 @@ const transactionSchema = new Schema<TransactionDocument>(
   { timestamps: true }
 );
 
+/** The transactions of an address, newest first. The name is the one MongoDB gave the index. */
+export const ADDRESS_TX_INDEX = 'involvedAddresses_1_blockheight_-1__id_-1';
+
 transactionSchema.index({ blockheight: -1, _id: -1 });
 transactionSchema.index({ blocktime: -1 });
 transactionSchema.index({ 'vin.address': 1, blockheight: -1 });
 transactionSchema.index({ 'vout.scriptPubKey.addresses': 1, blockheight: -1 });
-transactionSchema.index({ involvedAddresses: 1, blockheight: -1, _id: -1 });
+transactionSchema.index({ involvedAddresses: 1, blockheight: -1, _id: -1 }, { name: ADDRESS_TX_INDEX });
 // Coinbase + address lookup for v1 address rewards aggregation
 transactionSchema.index({ isCoinbase: 1, 'vout.scriptPubKey.addresses': 1 });
 
@@ -138,6 +141,13 @@ export function transferCandidateFilter() {
 transactionSchema.index(
   { blockheight: -1, _id: -1 },
   { name: 'transfer_candidates', partialFilterExpression: transferCandidateFilter() }
+);
+
+// The same candidates for each address. Most addresses with many transactions have block rewards and
+// stakes above all, and what they received or sent besides would be looked for among all of those.
+transactionSchema.index(
+  { involvedAddresses: 1, blockheight: -1, _id: -1 },
+  { name: 'address_transfers', partialFilterExpression: transferCandidateFilter() }
 );
 
 export const Transaction = mongoose.model<TransactionDocument>('Transaction', transactionSchema);

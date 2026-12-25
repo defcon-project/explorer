@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { keepPreviousData, useQuery, type QueryKey } from '@tanstack/react-query';
+import { hashKey, useQuery, type QueryKey } from '@tanstack/react-query';
 
 interface PagedQueryOptions<TAnswer> {
-  /** The query key of a page. */
+  /**
+   * The query key of a page. The key of its first page tells one list from another: a changed filter
+   * is another list, which starts on its first page with nothing of the one before.
+   */
   queryKey: (page: number) => QueryKey;
   queryFn: (page: number) => Promise<TAnswer>;
   /** How many pages the list has, by an answer. An answer that does not say counts as one page. */
@@ -52,12 +55,18 @@ export function usePagedQuery<TAnswer>({
   staleTime,
   refetchInterval,
 }: PagedQueryOptions<TAnswer>): PagedQuery<TAnswer> {
-  const [askedPage, setAskedPage] = useState(1);
+  const list = hashKey(queryKey(1));
+  // `asked` is the page the visitor turned to, `settled` the one whose own rows were last on screen.
+  const start = { list, asked: 1, settled: 1, pages: 1 };
+  const [kept, setKept] = useState(start);
+  const state = kept.list === list ? kept : start;
 
   const query = useQuery({
-    queryKey: queryKey(askedPage),
-    queryFn: () => queryFn(askedPage),
-    placeholderData: keepPreviousData,
+    queryKey: queryKey(state.asked),
+    queryFn: () => queryFn(state.asked),
+    // Only the rows last on screen stand in, and only for another page of the same list.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && hashKey(previousQuery.queryKey) === hashKey(queryKey(state.settled)) ? previous : undefined,
     enabled,
     // Only what the caller gives: an option set to undefined would replace the client's default.
     ...(staleTime === undefined ? {} : { staleTime }),
@@ -66,21 +75,17 @@ export function usePagedQuery<TAnswer>({
   const answer = query.data;
   const turning = query.isPlaceholderData;
 
-  // The page whose own rows were last on screen: a stand-in answer is that page's.
-  const [settledPage, setSettledPage] = useState(askedPage);
-  if (answer !== undefined && !turning && settledPage !== askedPage) setSettledPage(askedPage);
-
-  // A page that failed has no answer of its own; the pager keeps the count it last had.
-  const answeredPages = answer !== undefined ? pageCount(pagesOf(answer)) : null;
-  const [knownPages, setKnownPages] = useState(1);
-  if (answeredPages != null && answeredPages !== knownPages) setKnownPages(answeredPages);
-  const pages = answeredPages ?? knownPages;
+  // A stand-in answer is the settled page's. A page that failed has no answer of its own; the pager
+  // keeps the count it last had.
+  const settled = answer !== undefined && !turning ? state.asked : state.settled;
+  const pages = answer !== undefined ? pageCount(pagesOf(answer)) : state.pages;
+  if (state !== kept || settled !== state.settled || pages !== state.pages) setKept({ ...state, settled, pages });
 
   return {
     answer,
-    page: turning ? settledPage : askedPage,
+    page: turning ? settled : state.asked,
     pages,
-    loadingPage: turning ? askedPage : null,
+    loadingPage: turning ? state.asked : null,
     isLoading: answer === undefined && query.isPending,
     error: answer === undefined ? query.error : null,
     staleSince: answer !== undefined && !turning && query.isRefetchError ? query.dataUpdatedAt : null,
@@ -89,7 +94,7 @@ export function usePagedQuery<TAnswer>({
     },
     goTo: (target) => {
       const next = Math.min(pages, Math.max(1, Math.floor(target)));
-      if (next !== askedPage) setAskedPage(next);
+      if (next !== state.asked) setKept({ ...state, settled, pages, asked: next });
     },
   };
 }

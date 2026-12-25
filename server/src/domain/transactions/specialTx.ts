@@ -39,6 +39,7 @@ const EXPLAINED: Record<number, { payload: string; describe: (payload: Payload, 
       service: serviceOf(p.service),
       // Without a hash the collateral is an output of the registration itself.
       collateral: { txid: p.collateralHash === NO_HASH ? txid : p.collateralHash, vout: p.collateralIndex },
+      operatorKey: p.pubKeyOperator,
       ownerAddress: p.ownerAddress,
       votingAddress: p.votingAddress,
       payoutAddress: p.payoutAddress ?? null,

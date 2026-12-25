@@ -61,6 +61,16 @@ describe('special transactions that were indexed before their type was stored', 
     expect(await readMissingSpecialTx(OLD)).toEqual(MEANING);
   });
 
+  it('an answer that does not name the type is asked for again, like a failed read', async () => {
+    node.mockResolvedValue({ txid: OLD.txid, version: 3 });
+    expect(await readMissingSpecialTx(OLD)).toEqual({});
+    node.mockResolvedValue(revoke());
+    expect(await readMissingSpecialTx(OLD)).toEqual({});
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await readMissingSpecialTx(OLD)).toEqual(MEANING);
+    expect(node).toHaveBeenCalledTimes(2);
+  });
+
   it('a page waits two seconds for a slow node, and the late answer is there for the next one', async () => {
     let answer = (_tx: unknown) => {};
     node.mockReturnValue(new Promise((resolve) => { answer = resolve; }));

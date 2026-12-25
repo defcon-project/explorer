@@ -9,7 +9,7 @@ describe('what a special transaction does, from the node\'s JSON', () => {
   it.each([
     ['a registration', register(), 1, {
       kind: 'register', proTxHash: PRO_TX, service: '203.0.113.7:8192', collateral: { txid: COLLATERAL, vout: 1 },
-      ownerAddress: ADDRESS.owner, votingAddress: ADDRESS.voting, payoutAddress: ADDRESS.payout, operatorReward: 2.5,
+      operatorKey: OPERATOR_KEY, ownerAddress: ADDRESS.owner, votingAddress: ADDRESS.voting, payoutAddress: ADDRESS.payout, operatorReward: 2.5,
     }],
     ['a service update', updateService(), 2, {
       kind: 'update-service', proTxHash: PRO_TX, service: '203.0.113.8:8192', operatorPayoutAddress: ADDRESS.operator,

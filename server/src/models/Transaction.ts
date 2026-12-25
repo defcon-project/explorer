@@ -115,6 +115,12 @@ transactionSchema.index({ involvedAddresses: 1, blockheight: -1, _id: -1 });
 // Coinbase + address lookup for v1 address rewards aggregation
 transactionSchema.index({ isCoinbase: 1, 'vout.scriptPubKey.addresses': 1 });
 
+// The special transactions about one masternode, newest first. Only those are in it: a few among all.
+transactionSchema.index(
+  { 'special.proTxHash': 1, blockheight: -1 },
+  { name: 'masternode_changes', partialFilterExpression: { 'special.proTxHash': { $exists: true } } }
+);
+
 /**
  * The transactions among which the home page looks for the latest transfers: not a block reward,
  * and a first output with a script. A coinstake's first output, the stake marker, has an empty

@@ -84,7 +84,7 @@ export function specialTxView(special: SpecialTxContract | null | undefined, for
     case 'update-service':
       return {
         badge: 'Masternode service update',
-        summary: 'The operator sets the network address of the masternode. If the masternode is banned, this puts it back into service.',
+        summary: 'The operator sets the network address of the masternode. A banned masternode whose keys are set is back in service with it.',
         facts: [
           masternode(special.proTxHash),
           service(special.service),

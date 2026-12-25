@@ -14,6 +14,7 @@ import {
   masternodeNodesApiResponseSchema,
   masternodeSummaryApiResponseSchema,
   nodeInventoryApiResponseSchema,
+  masternodeHistoryApiResponseSchema,
   searchApiResponseSchema,
   statsApiResponseSchema,
 } from '@defcon/shared/dist/contracts';
@@ -40,6 +41,7 @@ export type OpenApiContractName =
   | 'MasternodeDistributionApiResponse'
   | 'MasternodeNodesApiResponse'
   | 'NodeInventoryApiResponse'
+  | 'MasternodeHistoryApiResponse'
   | 'MasternodeEventsApiResponse'
   | 'MasternodeHealthApiResponse'
   | 'BanWaveAnalysisApiResponse'
@@ -69,6 +71,7 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   MasternodeDistributionApiResponse: toOpenApiSchema(masternodeDistributionApiResponseSchema),
   MasternodeNodesApiResponse: toOpenApiSchema(masternodeNodesApiResponseSchema),
   NodeInventoryApiResponse: toOpenApiSchema(nodeInventoryApiResponseSchema),
+  MasternodeHistoryApiResponse: toOpenApiSchema(masternodeHistoryApiResponseSchema),
   MasternodeEventsApiResponse: toOpenApiSchema(masternodeEventsApiResponseSchema),
   MasternodeHealthApiResponse: toOpenApiSchema(masternodeHealthApiResponseSchema),
   BanWaveAnalysisApiResponse: toOpenApiSchema(banWaveAnalysisApiResponseSchema),

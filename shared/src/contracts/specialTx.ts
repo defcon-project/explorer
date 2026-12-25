@@ -18,6 +18,8 @@ export const specialTxSchema = z.discriminatedUnion('kind', [
     service,
     /** The output that holds the masternode's coins; it can be one of this very transaction. */
     collateral: z.object({ txid: hash, vout: z.number().int().nonnegative() }),
+    /** Absent from what was stored before the explorer kept it. */
+    operatorKey: z.string().min(1).optional(),
     ownerAddress: address,
     votingAddress: address,
     payoutAddress: address.nullable(),

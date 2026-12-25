@@ -15,6 +15,7 @@ import { MasternodeEvent } from '../../models/MasternodeEvent';
 import { NodeInventory } from '../../models/NodeInventory';
 import { getEnrichedNodes } from '../../services/masternode.service';
 import { resolvePoseEra } from '../../services/poseEra.service';
+import { getMasternodeHistory } from '../../services/masternodeHistory.service';
 import { rpcService } from '../../services/rpc.service';
 import {
   banEventIdentity,
@@ -1518,6 +1519,31 @@ router.get('/:id', withCachePolicy('short'), async (req: Request, res: Response)
     });
   } catch (error) {
     sendInternalError(res, 'Failed to fetch masternode', error);
+  }
+});
+
+router.get('/:id/history', withCachePolicy('short'), async (req: Request, res: Response) => {
+  try {
+    const paramParsed = masternodeIdParamSchema.safeParse(req.params);
+    if (!paramParsed.success) {
+      return sendValidationError(res, firstValidationIssueMessage(paramParsed.error));
+    }
+    const id = paramParsed.data.id.toLowerCase();
+    let nodes;
+    try {
+      nodes = await getEnrichedNodes();
+    } catch (error) {
+      return sendServiceUnavailable(res, 'Could not fetch masternodes from daemon RPC', error);
+    }
+    const node = nodes.find((n) => n.id === id || n.proTxHash?.toLowerCase() === id);
+    if (!node?.proTxHash) {
+      return res
+        .status(404)
+        .json({ success: false, error: { code: 'NOT_FOUND', message: 'Masternode not found' } });
+    }
+    return res.json({ success: true, data: await getMasternodeHistory(node.proTxHash.toLowerCase(), node.registeredHeight) });
+  } catch (error) {
+    sendInternalError(res, 'Failed to fetch masternode history', error);
   }
 });
 

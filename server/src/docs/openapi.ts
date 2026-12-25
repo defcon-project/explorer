@@ -677,6 +677,22 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/masternodes/{id}/history': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'What the transactions of the chain did to one masternode',
+        description:
+          'Its registration, and its service updates, registration updates and revocations since. recordedFromHeight says from which block on the list is complete. See docs/api.md, "The history of a masternode".',
+        parameters: [{ $ref: '#/components/parameters/MasternodeId' }],
+        responses: {
+          200: openApiSuccessResponse('MasternodeHistoryApiResponse'),
+          400: OpenApiResponses.badRequest,
+          404: OpenApiResponses.notFound,
+          500: OpenApiResponses.internalError,
+          503: OpenApiResponses.serviceUnavailable,
+        },
+      },
+    },
     '/api/v1/masternodes/{id}/events': {
       get: {
         tags: ['V1'],

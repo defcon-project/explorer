@@ -33,7 +33,8 @@ async function read(key: string, txid: string, blockhash: string): Promise<Speci
   try {
     // With the block's hash the node finds it without a transaction index.
     const fields = readSpecialTx(await rpcService.getRawTransaction(txid, true, blockhash));
-    keep(key, { fields, retryAtMs: Number.POSITIVE_INFINITY });
+    // An answer that does not even name the type is no answer: it is asked again like a failed read.
+    keep(key, { fields, retryAtMs: fields.txType == null ? Date.now() + RETRY_AFTER_MS : Number.POSITIVE_INFINITY });
     return fields;
   } catch (error) {
     logger.debug(`Could not read the type of transaction ${txid}:`, error);

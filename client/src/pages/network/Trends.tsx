@@ -85,7 +85,9 @@ export default function Trends() {
         {query.isRefetchError && <RefreshFailedNote since={query.dataUpdatedAt} />}
         {data.pending > 0 && (
           <p className="trends-pending" role="status">
-            The server has just started and is still counting {formatNumber(data.pending)} earlier {data.pending === 1 ? 'day' : 'days'}. They appear here as they are ready.
+            {data.pending === 1
+              ? '1 day of this period is still being counted. It appears here as it is ready.'
+              : `${formatNumber(data.pending)} days of this period are still being counted. They appear here as they are ready.`}
           </p>
         )}
         {data.series.length > 0 ? (
@@ -111,7 +113,7 @@ export default function Trends() {
         </div>
         <div className="trends-controls">
           <FilterChips options={[...PERIODS]} value={period} onChange={setPeriod} label="Period" />
-          {data && data.series.length > 0 && (
+          {data && data.pending === 0 && data.series.length > 0 && (
             <a className="btn btn-sm btn-secondary" href={dailyTrendsCsvUrl(period)} download>
               <HiOutlineArrowDownTray aria-hidden="true" /> CSV
             </a>

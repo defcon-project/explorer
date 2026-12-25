@@ -178,7 +178,7 @@ describe.skipIf(!baseUri)('the daily figures of the chain, with disposable Mongo
     expect((await trends.read(2)).series).toEqual(counted().slice(-2));
   });
 
-  it('counts a day once, and after a rollback only the last three again', async () => {
+  it('counts a day once, and after a rollback only the days that lost blocks', async () => {
     const trends = new DailyTrends();
     const find = vi.spyOn(Block, 'find');
     await trends.fill();
@@ -186,17 +186,50 @@ describe.skipIf(!baseUri)('the daily figures of the chain, with disposable Mongo
     await trends.fill();
     expect(find).toHaveBeenCalledTimes(5);
 
-    // The last block of December 6 is replaced by one that paid nobody but its staker.
-    const last = await Block.findOne({ time: { $lt: START + 6 * DAY } }).sort({ height: -1 }).lean<{ height: number; hash: string; time: number }>();
-    await Transaction.deleteMany({ blockheight: last!.height, isCoinbase: false, 'vout.0.scriptPubKey.hex': { $gt: '' } });
-    await Block.updateOne({ height: last!.height }, { $set: { difficulty: 9_999 } });
-    bumpChainEpoch();
-    expect(await trends.read(30)).toMatchObject({ pending: 3, series: [{ date: '2026-12-02' }, { date: '2026-12-03' }] });
+    let chains = 0;
+    /** The chain from the last block before `time` on is another one: other blocks, more difficult ones. */
+    const replaceFrom = async (time: number) => {
+      chains += 1;
+      const last = await Block.findOne({ time: { $lt: time } }).sort({ height: -1 }).lean<{ height: number }>();
+      const lost = await Block.find({ height: { $gte: last!.height } }).select({ hash: 1 }).lean<Array<{ _id: unknown; hash: string }>>();
+      await Block.bulkWrite(lost.map(({ _id, hash }) => ({ updateOne: { filter: { _id }, update: { $set: { hash: `${chains}${hash.slice(1)}`, difficulty: 9_999 } } } })) as never[]);
+      bumpChainEpoch();
+      find.mockClear();
+    };
+    // The newest blocks, of a day that is not over: every finished day stands, and is never away.
+    await replaceFrom(START + 6 * DAY + 3 * HOUR);
+    expect(await trends.read(30)).toMatchObject({ pending: 0, series: counted() });
     await trends.fill();
-    expect(find).toHaveBeenCalledTimes(8);
-    const again = (await trends.read(30)).series;
-    expect(again.slice(0, 4)).toEqual(counted().slice(0, 4));
-    expect(again[4].difficulty).toBeGreaterThan(counted()[4].difficulty!);
+    expect(find).not.toHaveBeenCalled();
+
+    // The last block of December 6, and the ones after it.
+    await replaceFrom(START + 6 * DAY);
+    expect(await trends.read(30)).toMatchObject({ pending: 1, series: counted().slice(0, 4) });
+    await trends.fill();
+    expect(find).toHaveBeenCalledTimes(1);
+    const difficulties = [...played.expected.get('2026-12-06')!.difficulties.slice(0, -1), 9_999];
+    expect((await trends.read(30)).series.at(-1)).toMatchObject({ date: '2026-12-06', difficulty: difficulties.reduce((sum, value) => sum + value, 0) / difficulties.length });
+
+    // The last block of December 4: three days have lost blocks, the two before them have not.
+    await replaceFrom(START + 4 * DAY);
+    expect(await trends.read(30)).toMatchObject({ pending: 3, series: counted().slice(0, 2) });
+    await trends.fill();
+    expect(find).toHaveBeenCalledTimes(3);
+    expect(await trends.read(30)).toMatchObject({ pending: 0, series: [{}, {}, { date: '2026-12-04' }, { difficulty: 9_999 }, { difficulty: 9_999 }] });
+  });
+
+  it('begins again when blocks are replaced while it counts them', async () => {
+    const trends = new DailyTrends();
+    const find = vi.spyOn(Block, 'find');
+    const working = find.getMockImplementation();
+    find.mockImplementation(((...args: unknown[]) => {
+      if (find.mock.calls.length === 2) bumpChainEpoch();
+      return (working ?? mongoose.Model.find).apply(Block, args as never);
+    }) as never);
+    await trends.fill();
+    // The day that was being counted, a second time.
+    expect(find).toHaveBeenCalledTimes(6);
+    expect(await trends.read(30)).toMatchObject({ pending: 0, series: counted() });
   });
 
   it('says nothing of a chain without a finished day, and null where a figure is not known', async () => {
@@ -205,9 +238,9 @@ describe.skipIf(!baseUri)('the daily figures of the chain, with disposable Mongo
     await Transaction.deleteOne({ blockheight: 200, isCoinbase: true });
     const [day] = await Block.find({ height: 200 }).lean<Array<{ time: number }>>();
     const start = Math.floor(day.time / DAY) * DAY;
-    expect(await countDay(start)).toEqual({ ...asTrend(dateOf(day.time), played.expected.get(dateOf(day.time))!), transferSat: null });
+    expect((await countDay(start)).trend).toEqual({ ...asTrend(dateOf(day.time), played.expected.get(dateOf(day.time))!), transferSat: null });
     // A day without a block.
-    expect(await countDay(START + 60 * DAY)).toEqual({
+    expect((await countDay(START + 60 * DAY)).trend).toEqual({
       date: '2027-01-30', blocks: 0, longGaps: 0, longestGapSeconds: null, difficulty: null, transfers: 0, transferSat: '0', stakingWallets: null, topFourShare: null, newAddresses: 0,
     });
     await Block.deleteMany({});
@@ -216,17 +249,33 @@ describe.skipIf(!baseUri)('the daily figures of the chain, with disposable Mongo
     expect(await trends.read(365)).toEqual({ from: null, to: null, pending: 0, series: [] });
   });
 
+  it('takes a pause for long only when it is over twenty minutes', async () => {
+    const day = START + 40 * DAY;
+    const [block] = played.blocks;
+    await Block.collection.insertMany([0, 1_200, 2_401].map((after, n) => ({ ...block, _id: new mongoose.Types.ObjectId(), hash: `c${n}`.padEnd(64, '0'), height: 90_000 + n, time: day + after })) as never[]);
+    expect((await countDay(day)).trend).toMatchObject({ blocks: 3, longGaps: 1, longestGapSeconds: 1_201 });
+  });
+
   it('answers with a period of 30, 90 or 365 days, as JSON or as a file', async () => {
     const app = express();
     app.use('/api/v1/network', networkV1Routes);
+    // While days are missing, no browser and no CDN may repeat the answer, and the file says how many.
+    const early = await request(app).get('/api/v1/network/daily?days=30');
+    expect([early.status, early.body.data.pending, early.headers['cdn-cache-control']]).toEqual([200, 5, 'no-store']);
+    expect(early.headers['cache-control']).toContain('no-store');
+    expect((await request(app).get('/api/v1/network/daily?format=csv')).headers['x-pending-days']).toBe('5');
+
     await dailyTrends.fill();
     const json = await request(app).get('/api/v1/network/daily?days=30');
     expect([json.status, json.body.data.series]).toEqual([200, counted()]);
+    expect(json.headers['cache-control']).toContain('max-age=');
+    expect(json.headers['cache-control']).not.toContain('no-store');
     expect((await request(app).get('/api/v1/network/daily')).body.data.series).toHaveLength(5);
 
     const csv = await request(app).get('/api/v1/network/daily?days=365&format=csv');
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.headers['content-disposition']).toContain('defcon-daily-365d.csv');
+    expect(csv.headers['x-pending-days']).toBe('0');
     const lines = csv.text.split('\r\n');
     const [first] = counted();
     expect(lines).toHaveLength(7);

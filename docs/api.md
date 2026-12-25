@@ -194,7 +194,8 @@ first: the "Trends" of the Network page. `&format=csv` gives the same as a file.
 | Field | Meaning |
 |---|---|
 | `blocks` | blocks whose time is in the day |
-| `longGaps`, `longestGapSeconds` | blocks that came more than 20 minutes after the one before them, and the longest such time; a gap over midnight belongs to the day it ended on |
+| `longGaps` | blocks that came more than 20 minutes after the one before them |
+| `longestGapSeconds` | the longest time between two blocks, also when it was shorter than that; a gap over midnight belongs to the day it ended on |
 | `difficulty` | the average of the day's blocks |
 | `transfers` | transactions that are neither a block reward nor a stake, and have an output |
 | `transferSat` | what the ordinary transactions paid out, in satoshis, change included; the same rule as `transferValue24h` in `/api/stats` |
@@ -204,8 +205,9 @@ first: the "Trends" of the Network page. `&format=csv` gives the same as a file.
 
 A figure that is not known is `null`. A day is finished when the chain is two hours into the next one; the day the
 chain started on, which was not a whole one, is left out. The server counts the days from its own database after each
-start, the newest first, and keeps them in memory: nothing is stored for this. Until it is done, `pending` says how
-many days of the period are still missing. When blocks are replaced, the last three days are counted again.
+start, the newest first, and keeps them in memory: nothing is stored for this. Until it is done, `pending` (in a file
+the header `X-Pending-Days`) says how many days of the period are still missing, and the answer is not to be cached.
+When blocks are replaced, the days that lost some of theirs are counted again.
 
 ### Transfers on the home page
 

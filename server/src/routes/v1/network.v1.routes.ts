@@ -5,7 +5,7 @@ import { getChainTip } from '../../services/chainTip.service';
 import { dailyTrends, dailyTrendsCsv } from '../../services/dailyTrends.service';
 import { governanceService } from '../../services/governance.service';
 import { rpcService } from '../../services/rpc.service';
-import { withCachePolicy } from '../../middleware/cachePolicy';
+import { skipCache, withCachePolicy } from '../../middleware/cachePolicy';
 import { firstValidationIssueMessage, sendInternalError, sendServiceUnavailable, sendValidationError } from '../../utils/validation';
 
 const router = Router();
@@ -185,8 +185,11 @@ router.get('/daily', withCachePolicy('medium'), async (req: Request, res: Respon
   if (!parsed.success) return sendValidationError(res, 'days must be 30, 90 or 365, and format json or csv');
   try {
     const data = await dailyTrends.read(Number(parsed.data.days));
+    // Seconds later there are more days: nobody may keep this answer.
+    if (data.pending > 0) skipCache(res);
     if (parsed.data.format === 'json') return res.json({ success: true, data });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('X-Pending-Days', String(data.pending));
     res.setHeader('Content-Disposition', `attachment; filename="defcon-daily-${parsed.data.days}d.csv"`);
     return res.send(dailyTrendsCsv(data.series));
   } catch (error) {

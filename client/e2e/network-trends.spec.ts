@@ -106,17 +106,24 @@ test('while the server is still counting the section says so, and the days come 
   await page.clock.install();
   let pending = 90;
   await open(page, (days) => daily(days, { pending: Math.min(pending, days) }));
-  await expect(section(page).getByRole('status')).toHaveText('The server has just started and is still counting 90 earlier days. They appear here as they are ready.');
+  await expect(section(page).getByRole('status')).toHaveText('90 days of this period are still being counted. They appear here as they are ready.');
   await expect(section(page).locator('.trend')).toHaveCount(0);
   await expect(section(page)).not.toContainText('No finished day yet');
 
   pending = 60;
   await page.clock.runFor(6_000);
-  await expect(section(page).getByRole('status')).toContainText('60 earlier days');
+  await expect(section(page).getByRole('status')).toContainText('60 days of this period');
   await expect(section(page).locator('.trend')).toHaveCount(8);
+  // A file made now would lack the days that are still to come.
+  await expect(section(page).getByRole('link', { name: 'CSV' })).toHaveCount(0);
+  // Yesterday, a little after it is over.
+  pending = 1;
+  await page.clock.runFor(6_000);
+  await expect(section(page).getByRole('status')).toHaveText('1 day of this period is still being counted. It appears here as it is ready.');
   pending = 0;
   await page.clock.runFor(6_000);
   await expect(section(page).getByRole('status')).toHaveCount(0);
+  await expect(section(page).getByRole('link', { name: 'CSV' })).toHaveCount(1);
   await expect(chart(page, 'Transfers').locator('.trend-axis')).toHaveText('2026-09-252026-12-23');
 });
 

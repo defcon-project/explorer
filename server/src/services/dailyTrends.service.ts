@@ -20,8 +20,6 @@ const DAY_SECONDS = 86_400;
 const LONG_GAP_SECONDS = 20 * 60;
 /** The chain has to be this far into the next day: a late block can still carry a time before midnight. */
 const SETTLED_SECONDS = 2 * 3_600;
-/** Days that a replaced block could touch, and more; they are counted again after a rollback. */
-const RECOUNT_DAYS = 3;
 /** The longest period that is asked for. */
 export const MAX_DAYS = 365;
 /** A breath for other work between two days. */
@@ -30,14 +28,20 @@ const PAUSE_MS = 20;
 const dateOf = (dayStart: number) => new Date(dayStart * 1000).toISOString().slice(0, 10);
 const dayOf = (time: number) => Math.floor(time / DAY_SECONDS) * DAY_SECONDS;
 
-type DayBlock = SummaryBlock & { height: number; time: number; difficulty?: number };
+type DayBlock = SummaryBlock & { height: number; hash: string; time: number; difficulty?: number };
+
+interface CountedDay {
+  trend: DailyTrendContract;
+  /** The last block of the day: while the chain has it, the day has not changed. */
+  lastBlock: { height: number; hash: string } | null;
+}
 
 /** Counts one day from the chain as it is stored. */
-export async function countDay(dayStart: number): Promise<DailyTrendContract> {
+export async function countDay(dayStart: number): Promise<CountedDay> {
   const during = { $gte: dayStart, $lt: dayStart + DAY_SECONDS };
   const [blocks, transfers, newAddresses] = await Promise.all([
     Block.find({ time: during })
-      .select({ _id: 0, height: 1, time: 1, difficulty: 1, totalValueOutSat: 1, txids: { $slice: 2 } })
+      .select({ _id: 0, height: 1, hash: 1, time: 1, difficulty: 1, totalValueOutSat: 1, txids: { $slice: 2 } })
       .lean<DayBlock[]>(),
     Transaction.countDocuments({ ...transferCandidateFilter(), blocktime: during }),
     countLegacyAddresses({ firstSeen: during }),
@@ -51,17 +55,21 @@ export async function countDay(dayStart: number): Promise<DailyTrendContract> {
   const difficulties = blocks.flatMap(({ difficulty }) => (typeof difficulty === 'number' && Number.isFinite(difficulty) ? [difficulty] : []));
 
   const { stakers, transferSat, topFourShare } = await summarizeBlocks(blocks);
+  const lastBlock = blocks.at(-1);
   return {
-    date: dateOf(dayStart),
-    blocks: blocks.length,
-    longGaps: gaps.filter((gap) => gap > LONG_GAP_SECONDS).length,
-    longestGapSeconds: gaps.length > 0 ? Math.max(...gaps) : null,
-    difficulty: difficulties.length > 0 ? difficulties.reduce((sum, value) => sum + value, 0) / difficulties.length : null,
-    transfers,
-    transferSat: transferSat?.toString() ?? null,
-    stakingWallets: stakers ?? null,
-    topFourShare: topFourShare ?? null,
-    newAddresses,
+    trend: {
+      date: dateOf(dayStart),
+      blocks: blocks.length,
+      longGaps: gaps.filter((gap) => gap > LONG_GAP_SECONDS).length,
+      longestGapSeconds: gaps.length > 0 ? Math.max(...gaps) : null,
+      difficulty: difficulties.length > 0 ? difficulties.reduce((sum, value) => sum + value, 0) / difficulties.length : null,
+      transfers,
+      transferSat: transferSat?.toString() ?? null,
+      stakingWallets: stakers ?? null,
+      topFourShare: topFourShare ?? null,
+      newAddresses,
+    },
+    lastBlock: lastBlock ? { height: lastBlock.height, hash: lastBlock.hash } : null,
   };
 }
 
@@ -78,7 +86,7 @@ export function dailyTrendsCsv(series: readonly DailyTrendContract[]): string {
 }
 
 export class DailyTrends {
-  private readonly counted = new Map<number, DailyTrendContract>();
+  private readonly counted = new Map<number, CountedDay>();
   private epoch = getChainEpoch();
   private stopped = false;
   private readonly task = new PeriodicTask({
@@ -105,10 +113,10 @@ export class DailyTrends {
     for (let day = range.last; day >= range.first && !this.stopped; day -= DAY_SECONDS) {
       if (this.counted.has(day)) continue;
       const epoch = getChainEpoch();
-      const trend = await countDay(day);
-      // Blocks were replaced while they were being counted: the next round counts the day again.
-      if (epoch !== getChainEpoch()) return;
-      this.counted.set(day, trend);
+      const counted = await countDay(day);
+      // Blocks were replaced while they were being counted: begin again with the chain as it is now.
+      if (epoch !== getChainEpoch()) return this.fill();
+      this.counted.set(day, counted);
       await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
     }
     for (const day of this.counted.keys()) if (day < range.first) this.counted.delete(day);
@@ -121,20 +129,31 @@ export class DailyTrends {
     const series: DailyTrendContract[] = [];
     let pending = 0;
     for (let day = range.first; day <= range.last; day += DAY_SECONDS) {
-      const trend = this.counted.get(day);
-      if (trend) series.push(trend);
+      const counted = this.counted.get(day);
+      if (counted) series.push(counted.trend);
       else pending += 1;
     }
     return { from: dateOf(range.first), to: dateOf(range.last), pending, series };
   }
 
+  /**
+   * After a rollback, forgets the days that lost blocks. Each block names the one before it, so a day
+   * whose last block is still there is whole, and so is every day before it.
+   */
+  private async forgetReplaced(): Promise<void> {
+    const epoch = getChainEpoch();
+    if (this.epoch === epoch) return;
+    for (const [day, counted] of [...this.counted].sort(([a], [b]) => b - a)) {
+      if (counted.lastBlock && (await Block.exists(counted.lastBlock))) break;
+      // Unless it has been counted anew in the meantime.
+      if (this.counted.get(day) === counted) this.counted.delete(day);
+    }
+    this.epoch = epoch;
+  }
+
   /** The first and the last of the newest `days` finished days, by the time of the chain itself. */
   private async range(days: number): Promise<{ first: number; last: number } | null> {
-    if (this.epoch !== getChainEpoch()) {
-      this.epoch = getChainEpoch();
-      const newest = [...this.counted.keys()].sort((a, b) => b - a).slice(0, RECOUNT_DAYS);
-      for (const day of newest) this.counted.delete(day);
-    }
+    await this.forgetReplaced();
     const [tip, firstBlock] = await Promise.all([
       getChainTip(),
       // Block 0 was made before the chain started; its day would be counted with no other block.

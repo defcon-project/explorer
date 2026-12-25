@@ -283,6 +283,40 @@ test('a block page opened by hash says when the block was replaced @smoke', asyn
   await expect(page.getByText('No transactions found in this block.')).toHaveCount(0);
 });
 
+test('an open masternode page shows its new state after a block, and keeps it when a refresh fails @smoke', async ({ page }) => {
+  const proTxHash = 'ab'.repeat(32);
+  const node = {
+    id: 'node-1', service: '203.0.113.50:8192', ip: '203.0.113.50', port: 8192, protocol: 70243, lastSeen: null, activeSeconds: null, isTor: false,
+    countryCode: 'DE', countryName: 'Germany', proTxHash, ownerAddress: null, payoutAddress: null, collateralAddress: null, registeredHeight: 100,
+    registeredAt: null, poseBanHeight: null, poseBanAt: null, poseRevivedHeight: null, posePenalty: 0, operatorPubkey: null, votingAddress: null,
+    collateralAmount: null, provider: 'Hetzner', providerSource: 'mmdb', providerTagCidr: null, providerTagSource: null, providerConfidence: null,
+    providerEvidenceUrl: null, asn: null, asnOrg: null, uptime: null, queuePosition: null, nextPayoutEta: null,
+  };
+  await stubApi(page, { [`/api/v1/masternodes/${node.id}/events`]: { success: true, data: [] } });
+  const chain = await followChain(page);
+  let asked = 0;
+  await page.route(`**/api/v1/masternodes/${proTxHash}`, (route) => {
+    asked += 1;
+    if (chain.tip > TIP + 1) return route.fulfill({ status: 503, json: { success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'No list' } } });
+    return route.fulfill({ json: { success: true, data: { ...node, status: chain.tip > TIP ? 'POSE_BANNED' : 'ENABLED' } } });
+  });
+
+  await page.goto(`/masternode/${proTxHash}`);
+  const status = page.locator('.mnd-header .badge').first();
+  await expect(status).toHaveText('Enabled');
+
+  await chain.newBlock();
+  await expect(status).toHaveText('PoSe Banned');
+
+  asked = 0;
+  await chain.newBlock();
+  // The refresh is retried once.
+  await expect.poll(() => asked, { timeout: 10_000 }).toBe(2);
+  await page.waitForTimeout(300);
+  await expect(status).toHaveText('PoSe Banned');
+  await expect(page.getByText('Masternode could not be loaded')).toHaveCount(0);
+});
+
 test('an open address page keeps its summary and list when the refresh after a block fails @smoke', async ({ page }) => {
   const chain = await followChain(page);
   const address = await openAddress(page, chain, { fail: true });

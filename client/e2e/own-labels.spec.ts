@@ -256,6 +256,50 @@ test('the tables of weak and banned masternodes and the bubble map show the name
   expect(await fits(page)).toBe(true);
 });
 
+test('the payout queue, the details of a transaction and the history of a masternode show the names too @smoke', async ({ page }) => {
+  const LONGEST = 'W'.repeat(40);
+  const other = (n: number) => String(n).repeat(64);
+  const nodes = [{ ...node, id: 'n1', proTxHash: other(1), service: '203.0.113.51:8192' }, node, { ...node, id: 'n3', proTxHash: other(3), service: '203.0.113.53:8192' }];
+  const update = { kind: 'update-registrar', proTxHash: PRO_TX, operatorKey: '8f'.repeat(48), votingAddress: OTHER, payoutAddress: ADDRESS };
+  await stubApi(page, {
+    '/api/masternodes': { success: true, data: { summary: { enabled: 3, total: 3 }, nodes, observedAt: new Date(NOW * 1000).toISOString() } },
+    '/api/v1/masternodes/payment-queue': { success: true, data: {
+      height: 193_000, blockTime: NOW, observedAt: new Date(NOW * 1000).toISOString(), secondsPerBlock: 150, reward: 5_000, queueLength: 3,
+      entries: nodes.map(({ proTxHash }, n) => ({ proTxHash, state: 'queued', lastPaidHeight: 192_998 + n, lastPaidAt: NOW, nextHeight: 193_001 + n })),
+    } },
+    [`/api/tx/${TXID}`]: { success: true, data: { ...tx, version: 3, txType: 3, special: update } },
+    [`/api/v1/masternodes/${PRO_TX}`]: { success: true, data: node }, [`/api/v1/masternodes/${node.id}/events`]: { success: true, data: [] },
+    [`/api/v1/masternodes/${PRO_TX}/history`]: { success: true, data: { proTxHash: PRO_TX, registration: { txid: PRO_TX, height: 100, time: NOW - 86_400, special: null }, changes: [{ txid: TXID, height: 192_990, time: NOW, special: update }], recordedFromHeight: 100 } },
+  });
+  await page.addInitScript(([labels, stars, value, proTx]) => {
+    window.localStorage.setItem(labels, value);
+    window.localStorage.setItem(stars, JSON.stringify([proTx]));
+  }, [LABELS_KEY, FAVORITES_KEY, JSON.stringify({ [ADDRESS]: 'Cold wallet', [OTHER]: 'Exchange', [PRO_TX]: LONGEST }), PRO_TX] as const);
+
+  await page.goto('/masternodes');
+  await expect(page.locator('.payout-mine .own-label')).toHaveText(LONGEST);
+  await expect(page.locator('.payout-slots .own-label')).toHaveText([LONGEST]);
+  await expect(page.locator('.payout-slot.is-mine .own-label')).toHaveAttribute('title', new RegExp(LONGEST));
+  // However long, it stays in its tile on one line, and the lines of all tiles stay level.
+  const tiles = await page.locator('.payout-slot a').evaluateAll((links) => links.map((link) => {
+    const [tile, time] = [link, link.querySelector('.payout-slot-time')!].map((part) => part.getBoundingClientRect());
+    const own = link.querySelector('.own-label')?.getBoundingClientRect();
+    return { time: Math.round(time.top - tile.top), height: Math.round(tile.height), inside: !own || (own.right <= tile.right && own.bottom <= tile.bottom && own.height < 30) };
+  }));
+  expect(tiles).toHaveLength(3);
+  expect(tiles.every(({ inside }) => inside)).toBe(true);
+  expect(new Set(tiles.map(({ time }) => time)).size).toBe(1);
+  expect(new Set(tiles.map(({ height }) => height)).size).toBe(1);
+  expect(await fits(page)).toBe(true);
+
+  await page.goto(`/tx/${TXID}`);
+  await expect(page.locator('.tx-special .own-label')).toHaveText([LONGEST, 'Cold wallet', 'Exchange']);
+  expect(await fits(page)).toBe(true);
+  await page.goto(`/masternode/${PRO_TX}`);
+  await expect(page.locator('.mnd-events .own-label')).toHaveText(['Cold wallet', 'Exchange']);
+  expect(await fits(page)).toBe(true);
+});
+
 test('what is not an address or a masternode cannot be named @smoke', async ({ page }) => {
   await stub(page);
   // A name for a mistyped address would be gone after a reload, and a hash is no address.

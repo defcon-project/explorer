@@ -12,6 +12,7 @@ import type {
   AddressGraphEdgeView,
   AddressGraphNodeView,
 } from '../types/api';
+import OwnLabel from '../components/ui/OwnLabel';
 import { fetchAddressGraph } from '../services/api';
 import { formatCoin, formatNumber, truncateHash, formatAge } from '../utils/formatters';
 import './BubblemapsPage.css';
@@ -348,7 +349,7 @@ export default function BubblemapsPage() {
                 >
                   <span className="bubblemaps-dot" style={{ background: resolveNodeColor(node) }} />
                   <span className="bubblemaps-list-main">
-                    <span className="bubblemaps-list-address">{truncateHash(node.address, 11)}</span>
+                    <span className="bubblemaps-list-address">{truncateHash(node.address, 11)}<OwnLabel id={node.address} /></span>
                     <span className="bubblemaps-list-meta">
                       Depth {node.depth} - {formatCoin(node.balance)} DFCN
                     </span>
@@ -360,7 +361,7 @@ export default function BubblemapsPage() {
             {selectedNode && (
               <div className="bubblemaps-selected">
                 <h3>Selected Address</h3>
-                <p className="mono bubblemaps-selected-address">{selectedNode.address}</p>
+                <p className="mono bubblemaps-selected-address">{selectedNode.address}<OwnLabel id={selectedNode.address} /></p>
                 <div className="bubblemaps-selected-stats">
                   <div>
                     <span>Balance</span>
@@ -398,6 +399,7 @@ export default function BubblemapsPage() {
                           <div className="bubblemaps-transfer-head">
                             <span className={`badge ${direction === 'IN' ? 'success' : 'warning'}`}>{direction}</span>
                             <span className="mono">{truncateHash(peer, 10)}</span>
+                            <OwnLabel id={peer} />
                           </div>
                           <div className="bubblemaps-transfer-meta">
                             <span>{formatCoin(link.totalAmount)} DFCN</span>

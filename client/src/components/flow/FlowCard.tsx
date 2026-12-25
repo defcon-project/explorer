@@ -4,6 +4,7 @@ import type { TxView } from '../../types/api';
 import { formatNumber, truncateHash } from '../../utils/formatters';
 import { addressPath, txPath } from '../../utils/routes';
 import { formatSatsAmount, formatSatsChange, toSats } from '../../utils/sats';
+import OwnLabel from '../ui/OwnLabel';
 import {
   buildInputEntries,
   buildOutputEntries,
@@ -34,6 +35,8 @@ function FlowNode({ entry }: { entry: FlowEntry }) {
       ) : (
         <span className="searchv2-flow-node-address">{entry.label}</span>
       )}
+      {/* The page's own address has its label at the top. */}
+      {!entry.isFocus && <OwnLabel id={entry.address} />}
       {tags.length > 0 && <span className="searchv2-flow-node-tag">{tags.join(' · ')}</span>}
     </div>
   );

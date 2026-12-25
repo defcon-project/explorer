@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { BlockProducer } from '@defcon/shared';
 import { addressPath } from '../utils/routes';
+import OwnLabel from './ui/OwnLabel';
 
 type BlockRoles = { producer?: BlockProducer | null; masternodePayee?: string | null };
 
@@ -10,9 +11,12 @@ function isAddress(value: unknown): value is string {
 
 function AddressValue({ address }: { address: unknown }) {
   return isAddress(address) ? (
-    <Link to={addressPath(address)} className="hash">
-      {address}
-    </Link>
+    <>
+      <Link to={addressPath(address)} className="hash">
+        {address}
+      </Link>
+      <OwnLabel id={address} />
+    </>
   ) : (
     <span className="text-muted">Unknown</span>
   );

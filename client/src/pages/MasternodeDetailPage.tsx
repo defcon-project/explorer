@@ -8,6 +8,8 @@ import type { MasternodeDetailView } from '../types/api';
 import NextRewardCard from '../components/payouts/NextRewardCard';
 import CopyButton from '../components/ui/CopyButton';
 import FavoriteButton from '../components/ui/FavoriteButton';
+import OwnLabel from '../components/ui/OwnLabel';
+import OwnLabelEditor from '../components/ui/OwnLabelEditor';
 import StatePanel from '../components/ui/StatePanel';
 import TimeText from '../components/ui/TimeText';
 import { formatNumber, truncateHash } from '../utils/formatters';
@@ -48,14 +50,18 @@ const muted = (text: string) => <span className="text-muted">{text}</span>;
 function Identifier({ value, label, to }: { value: string | null | undefined; label: string; to?: string }) {
   if (!value) return muted('Unknown');
   return (
-    <span className="mnd-id">
-      {to ? (
-        <Link to={to} className="mono">{value}</Link>
-      ) : (
-        <span className="mono">{value}</span>
-      )}
-      <CopyButton value={value} label={label} />
-    </span>
+    <>
+      <span className="mnd-id">
+        {to ? (
+          <Link to={to} className="mono">{value}</Link>
+        ) : (
+          <span className="mono">{value}</span>
+        )}
+        <CopyButton value={value} label={label} />
+      </span>
+      {/* Only an address leads to a page of its own, where it can be named. */}
+      {to && <OwnLabel id={value} />}
+    </>
   );
 }
 
@@ -268,6 +274,7 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
           <h1 className="page-title page-title-id mono">{service}</h1>
           <FavoriteButton proTxHash={proTxHash} label={service} />
         </div>
+        <OwnLabelEditor key={proTxHash} id={proTxHash} what="masternode" />
         <div className="mnd-header-meta">
           {statusBadge(node.status)}
           <Link to={`/ban-detection?node=${encodeURIComponent(proTxHash)}`} className="mnd-header-link">Open in PoSe Watch</Link>

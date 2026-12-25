@@ -19,6 +19,7 @@ export const masternodeEventSchema = z
     previousStatus: z.string(),
     currentStatus: z.string(),
     detectedAt: isoDateTime,
+    proTxHash: nullableText.optional(),
     ip: nullableText.optional(),
     countryCode: nullableText.optional(),
     countryName: nullableText.optional(),

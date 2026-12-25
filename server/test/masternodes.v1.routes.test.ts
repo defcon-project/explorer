@@ -339,6 +339,32 @@ describe('masternodes v1 per-node routes', () => {
     expect(missing.status).toBe(404);
   });
 
+  it('names the masternode of each recent critical event, from the event or else from the current list', async () => {
+    const now = Date.now();
+    const registeredAt = Math.floor(now / 1000) - 3_600;
+    vi.mocked(getEnrichedNodes).mockResolvedValue([
+      { ...node, id: 'collateral-a', proTxHash: 'aa'.repeat(32), registeredAt },
+      { ...node, id: 'collateral-d', proTxHash: 'dd'.repeat(32), registeredAt: null },
+    ] as never);
+    const event = { service: '203.0.113.1:8192', previousStatus: 'ENABLED', detectedAt: new Date(now) };
+    // A ban is stored with its proTxHash; other changes know the masternode by its collateral only.
+    const rows = [
+      { ...event, nodeId: 'collateral-b', currentStatus: 'POSE_BANNED', proTxHash: 'bb'.repeat(32) },
+      { ...event, nodeId: 'collateral-a', currentStatus: 'REMOVED', proTxHash: null },
+      // The collateral has been registered again since: these are about the masternode that had it before.
+      { ...event, nodeId: 'collateral-a', currentStatus: 'POSE_BANNED', proTxHash: 'cc'.repeat(32) },
+      { ...event, nodeId: 'collateral-a', currentStatus: 'REMOVED', detectedAt: new Date(registeredAt * 1000 - 1) },
+      { ...event, nodeId: 'collateral-c', currentStatus: 'REMOVED' },
+      { ...event, nodeId: 'collateral-d', currentStatus: 'REMOVED' },
+    ];
+    vi.spyOn(MasternodeEvent, 'find').mockReturnValue({ sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) } as never);
+    vi.spyOn(MasternodeEvent, 'aggregate').mockResolvedValue([] as never);
+
+    const response = await request(app).get('/api/v1/masternodes/health?hours=24&topN=7');
+    expect(response.status).toBe(200);
+    expect(response.body.data.recentEvents.map((e: { proTxHash: unknown }) => e.proTxHash)).toEqual(['bb'.repeat(32), 'aa'.repeat(32), 'cc'.repeat(32), null, null, null]);
+  });
+
   it('keeps serving /events when a stored ban has recovered, whose recoveredAt is still a Date', async () => {
     const detectedAt = new Date(Date.now() - 30 * 60 * 1000);
     const recoveredAt = new Date(Date.now() - 10 * 60 * 1000);

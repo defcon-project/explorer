@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { HiStar } from 'react-icons/hi2';
 import FavoriteButton from '../../components/ui/FavoriteButton';
 import FilterChips from '../../components/ui/FilterChips';
+import OwnLabel from '../../components/ui/OwnLabel';
 import Pager from '../../components/ui/Pager';
 import SearchField from '../../components/ui/SearchField';
 import SortHeader from '../../components/ui/SortHeader';
@@ -318,6 +319,7 @@ export default function MasternodeTable({
                     ) : (
                       <span className="mono">{row.service}</span>
                     )}
+                    <OwnLabel id={row.proTxHash} />
                   </td>
                   <td className="mn-col-status">
                     <span className={`badge ${row.status === 'POSE_PENALTY' ? 'warning' : 'success'}`}>
@@ -343,6 +345,7 @@ export default function MasternodeTable({
                     ) : (
                       <span className="text-muted">Unknown</span>
                     )}
+                    <OwnLabel id={row.payoutAddress} />
                   </td>
                   <td className="mn-col-paid" data-label="Last paid">
                     <LastPaidCell row={row} pending={queueLoading} nowMs={nowMs} />
@@ -415,6 +418,7 @@ export default function MasternodeTable({
             <span key={id}>
               {index > 0 && ', '}
               <Link to={masternodePath(id)} className="mono" title={id}>{truncateHash(id, 6)}</Link>
+              <OwnLabel id={id} />
             </span>
           ))}
         </p>

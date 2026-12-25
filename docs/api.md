@@ -217,7 +217,9 @@ the other lists and pages still show the sum of all outputs.
 `GET /api/v1/masternodes/:id/payouts?days=7|30|90` (30 without `days`; `:id` is the proTxHash or the collateral
 `txid-index`) lists the blocks that paid one masternode in the last days, newest first, with the exact amount and
 its outputs: two when the operator has a share. `total` adds them up. `&format=csv` gives the same as a file, one
-line per output, with the time in UTC and the amount in DFCN with eight decimals.
+line per output, with the time in UTC and the amount in DFCN with eight decimals. When payouts of the period are
+missing, the last lines of the file say which: those from before the record, those of the newest blocks when the
+record has fallen behind, and those of blocks whose masternode is not known (all three are explained below).
 
 The chain shows a payment to an address, and many masternodes can share one. Which masternode a block paid comes
 from DeFCoN Core (`masternode payments`, v23.1.1), asked once for each new block. It is kept only when the block's

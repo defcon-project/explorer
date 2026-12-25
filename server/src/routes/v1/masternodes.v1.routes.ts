@@ -8,6 +8,7 @@ import {
   type BanWaveAnalysisApiResponse,
   type MasternodeEventsApiResponse,
   type MasternodeHealthApiResponse,
+  type MasternodePayoutsContract,
 } from '@defcon/shared/dist/contracts';
 import { config } from '../../config';
 import { withCachePolicy } from '../../middleware/cachePolicy';
@@ -1564,6 +1565,29 @@ function exactCoins(amountSat: string): string {
   return `${digits.slice(0, -8)}.${digits.slice(-8)}`;
 }
 
+/** From this many blocks behind the chain, about 50 minutes, the record has stopped; the payout card says so from the same number on. */
+const RECORD_BEHIND_BLOCKS = 20;
+
+/** What the payouts of a period leave out, a sentence each: the page shows the same under its table. */
+function missingPayouts({ recorded, from, unassigned }: MasternodePayoutsContract): string[] {
+  const count = (value: number) => value.toLocaleString('en-US');
+  const lines: string[] = [];
+  if (!recorded) lines.push('The explorer has not recorded yet which masternode the blocks paid.');
+  else if (recorded.fromTime > from) {
+    lines.push(`Earlier payouts are not in this file: the explorer records which masternode a block paid since block ${count(recorded.fromHeight)} (${new Date(recorded.fromTime * 1000).toISOString()}).`);
+  }
+  if (recorded && recorded.blocksBehind >= RECORD_BEHIND_BLOCKS) {
+    lines.push(`The payouts of the newest ${count(recorded.blocksBehind)} blocks are not in this file yet: the record has reached block ${count(recorded.toHeight)}.`);
+  }
+  if (unassigned && unassigned.count > 0) {
+    lines.push(
+      `Blocks whose masternode is not known paid ${exactCoins(unassigned.amountSat)} DFCN in ${count(unassigned.count)} payout${unassigned.count === 1 ? '' : 's'} to its payout address ${unassigned.address}, `
+      + (unassigned.sharedBy > 1 ? `which ${count(unassigned.sharedBy)} masternodes use today.` : 'which no other masternode uses today.')
+    );
+  }
+  return lines;
+}
+
 router.get('/:id/payouts', withCachePolicy('short'), async (req: Request, res: Response) => {
   try {
     const paramParsed = masternodeIdParamSchema.safeParse(req.params);
@@ -1599,7 +1623,9 @@ router.get('/:id/payouts', withCachePolicy('short'), async (req: Request, res: R
     ].map(csvCell).join(',')));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="defcon-payouts-${data.proTxHash.slice(0, 12)}-${days}d.csv"`);
-    return res.send(['time_utc,block,txid,address,amount_dfcn,protx_hash', ...lines].join('\r\n') + '\r\n');
+    // In the first cell of a line of its own, with the empty cells a spreadsheet expects after it.
+    const notes = missingPayouts(data).map((note) => `"${note}",,,,,`);
+    return res.send(['time_utc,block,txid,address,amount_dfcn,protx_hash', ...lines, ...notes].join('\r\n') + '\r\n');
   } catch (error) {
     sendInternalError(res, 'Failed to fetch masternode payouts', error);
   }

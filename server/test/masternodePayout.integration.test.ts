@@ -194,8 +194,42 @@ describe.skipIf(!baseUri)('the record of masternode payments, with disposable Mo
       'time_utc,block,txid,address,amount_dfcn,protx_hash',
       `${time},${ACTIVATION},${txid},${OWN},4750.00000001,${GAMMA}`,
       `${time},${ACTIVATION},${txid},${OPERATOR},249.99999999,${GAMMA}`,
+      `"Earlier payouts are not in this file: the explorer records which masternode a block paid since block 191,232 (${time}).",,,,,`,
       '',
     ].join('\r\n'));
+  });
+
+  it('says at the end of the file what the file leaves out, and nothing when it is whole', async () => {
+    // Two hours a block: the record covers eleven days, and goes on for a while without the newest blocks.
+    nodeChain = chain(ACTIVATION, ACTIVATION + 150, 'a', 7_200).map((block) => ({ ...block, time: block.time + 20 * 7_200 }));
+    const reached = ACTIVATION + 130;
+    const blocks = (from: number, to: number) => nodeChain.slice(from - ACTIVATION, to - ACTIVATION + 1).map((block) => ({ ...block, time: Math.min(block.time, NOW - 60) }));
+    const notes = async (query: string, id = GAMMA) => {
+      bumpChainEpoch();
+      const { text } = await request(app).get(`/api/v1/masternodes/${id}/payouts?${query}&format=csv`);
+      return text.split('\r\n').filter((line) => line.startsWith('"'));
+    };
+    // Nothing recorded at all.
+    await index(blocks(ACTIVATION, ACTIVATION));
+    expect(await notes('days=7')).toEqual(['The explorer has not recorded yet which masternode the blocks paid.'].map((line) => `"${line}",,,,,`));
+
+    await recorder.record();
+    await index(blocks(ACTIVATION + 1, reached));
+    await recorder.record();
+    expect(await notes('days=7')).toEqual([]);
+    const since = new Date(nodeChain[0].time * 1000).toISOString();
+    expect(await notes('days=30')).toEqual([`"Earlier payouts are not in this file: the explorer records which masternode a block paid since block 191,232 (${since}).",,,,,`]);
+
+    // The record stops; the page and the file speak of it from the twentieth block on.
+    await index(blocks(reached + 1, reached + 19));
+    expect(await notes('days=7')).toEqual([]);
+    await index(blocks(reached + 20, reached + 20));
+    expect(await notes('days=7')).toEqual(['"The payouts of the newest 20 blocks are not in this file yet: the record has reached block 191,362.",,,,,']);
+
+    // A block without a proven masternode paid the address that two of them share.
+    const alphas = await MasternodePayment.findOne({ proTxHash: ALPHA }).sort({ height: -1 });
+    await MasternodePayment.updateOne({ _id: alphas!._id }, { $set: { proTxHash: null, outputs: [] } });
+    expect((await notes('days=7', BETA)).at(-1)).toBe(`"Blocks whose masternode is not known paid 5000.00000000 DFCN in 1 payout to its payout address ${SHARED}, which 2 masternodes use today.",,,,,`);
   });
 
   it('forgets the payments of replaced blocks, and records those of the new ones', async () => {

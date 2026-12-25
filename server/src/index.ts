@@ -14,9 +14,11 @@ import { syncService } from './services/sync.service';
 import { masternodePollerService } from './services/masternodePoller.service';
 import { networkHealthService } from './services/networkHealth.service';
 import { chainLockService } from './services/chainLock.service';
+import { masternodePayoutRecorder } from './services/masternodePayout.service';
 import { txWatchService } from './services/txWatch.service';
 import { seedNodeService } from './services/seedNode.service';
 import { nodeInventoryService } from './services/nodeInventory.service';
+import { dailyTrends } from './services/dailyTrends.service';
 import { poseChainService } from './services/poseChain.service';
 import { networkNoiseRetentionService } from './services/networkNoiseRetention.service';
 import { poseBanArchiveService } from './services/poseBanArchive.service';
@@ -197,11 +199,17 @@ function startBackgroundServices(reason: string): void {
   txWatchService.start().catch((err) => {
     logger.error(`Failed to start the transaction follower (${reason}):`, err);
   });
+  masternodePayoutRecorder.start().catch((err) => {
+    logger.error(`Failed to start the masternode payment recorder (${reason}):`, err);
+  });
   seedNodeService.start().catch((err) => {
     logger.error(`Failed to start seed node poller (${reason}):`, err);
   });
   nodeInventoryService.start().catch((err) => {
     logger.error(`Failed to start node inventory scanner (${reason}):`, err);
+  });
+  dailyTrends.start().catch((err) => {
+    logger.error(`Failed to start counting the daily figures (${reason}):`, err);
   });
   cachePrewarmService.start();
   poseChainService.start().catch(() => logger.warn('PoSe chain collector could not start'));
@@ -439,9 +447,11 @@ async function stopServices(): Promise<void> {
   networkHealthService.stop();
   chainLockService.stop();
   txWatchService.stop();
+  masternodePayoutRecorder.stop();
   seedNodeService.stop();
   networkNoiseRetentionService.stop();
   poseBanArchiveService.stop();
+  dailyTrends.stop();
   await Promise.all([
     syncService.stop(),
     masternodePollerService.stop(),

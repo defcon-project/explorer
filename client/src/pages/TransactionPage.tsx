@@ -8,6 +8,7 @@ import StatePanel from '../components/ui/StatePanel';
 import TransactionDetail from '../components/flow/TransactionDetail';
 import TxLiveStatus from '../components/flow/TxLiveStatus';
 import { classifyTransaction, getErrorMessage, isNotFoundError } from '../components/flow/flowModel';
+import { specialTxView } from '../components/flow/specialTxModel';
 import { confirmationsText } from '../components/flow/txDetailModel';
 import { afterNotFound, hasInputsAndOutputs, notFoundNode, txLiveView, type TxLiveView } from '../components/flow/txLiveModel';
 import { useAutoRefresh } from '../context/AutoRefreshContext';
@@ -26,6 +27,8 @@ const WAITING_TX_REFRESH_WITHOUT_REALTIME_MS = 5_000;
 function TransactionHeading({ txid, tx, live }: { txid: string; tx: ChainRecord<TxView> | undefined; live: TxLiveView | null }) {
   // A waiting transaction can arrive without its inputs and outputs: its type is then not known.
   const kind = tx && hasInputsAndOutputs(tx) ? classifyTransaction(tx) : null;
+  // A special transaction goes by its own name: its inputs and outputs only pay the fee, or there are none.
+  const specialName = specialTxView(tx?.special, formatNumber)?.badge;
   // The count of a replaced transaction is from the chain that held it: it is not shown any more.
   // A waiting one has no count yet: the heading says where it is.
   const confirmations = tx?.replaced
@@ -37,7 +40,11 @@ function TransactionHeading({ txid, tx, live }: { txid: string; tx: ChainRecord<
       <div className="tx-head">
         <div className="tx-head-title">
           <h1 className="page-title">Transaction</h1>
-          {kind && <span className={`badge ${kind.tone !== 'neutral' ? kind.tone : ''}`}>{kind.label}</span>}
+          {specialName ? (
+            <span className="badge">{specialName}</span>
+          ) : (
+            kind && <span className={`badge ${kind.tone !== 'neutral' ? kind.tone : ''}`}>{kind.label}</span>
+          )}
           {tx?.isDonation && <span className="badge donate">Donate</span>}
         </div>
         {confirmations && (

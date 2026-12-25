@@ -219,15 +219,17 @@ exit 23
 
   it('removes only finished copies of backups when it trims', () => {
     const names = [1, 2].map((hours) => backupName(hours));
+    // Named once: a minute later the same call gives another name.
+    const unfinished = backupName(50);
     names.forEach((name) => makeBackup(name));
     mkdirSync(target);
     mkdirSync(path.join(target, 'notes'));
-    mkdirSync(path.join(target, backupName(50)));
+    mkdirSync(path.join(target, unfinished));
 
     const result = pull('--keep', '1', '--max-new', '10');
 
     expect(result.status, result.stderr).toBe(0);
-    expect(copies()).toEqual(expect.arrayContaining(['notes', names[0], backupName(50)]));
+    expect(copies()).toEqual(expect.arrayContaining(['notes', names[0], unfinished]));
     expect(copies()).not.toContain(names[1]);
   });
 

@@ -4,6 +4,7 @@ import { Transaction } from '../models/Transaction';
 import { config } from '../config';
 import { getChainTip } from '../services/chainTip.service';
 import { withTxChainLock } from '../services/chainLock.service';
+import { readMissingSpecialTx } from '../services/specialTx.service';
 import { txWatchService } from '../services/txWatch.service';
 import { skipCache, skipCacheWhileAwaitingChainLock, withCachePolicy } from '../middleware/cachePolicy';
 import type { TxLiveContract } from '@defcon/shared';
@@ -236,7 +237,8 @@ router.get('/:txid', withCachePolicy('short'), async (req: Request, res: Respons
         Transaction.findOne({ txid }).lean<Record<string, unknown> & { blockheight: number }>(),
         getChainTip(),
       ]);
-      return tx ? { tx: normalizeTransactionAmounts(tx), bestHeight: tip.height } : null;
+      if (!tx) return null;
+      return { tx: normalizeTransactionAmounts({ ...tx, ...(await readMissingSpecialTx(tx)) }), bestHeight: tip.height };
     });
     if (!entry) {
       // Not in a block the explorer holds. What the node says of it changes within seconds, so

@@ -2,6 +2,9 @@ import { Router, Request, Response } from 'express';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
 import { rpcService } from '../services/rpc.service';
+import { normalizeSat } from '../services/sync/addressIndexing';
+import type { RpcVout } from '../types/rpc';
+import { coinAmount } from '../utils/amounts';
 import { logger } from '../utils/logger';
 import {
   firstValidationIssueMessage,
@@ -45,7 +48,7 @@ type RpcRawTx = {
   fee?: number;
   size?: number;
   time?: number;
-  vout?: Array<{ value?: number }>;
+  vout?: Array<Partial<Pick<RpcVout, 'value' | 'valueSat'>>>;
 };
 
 async function mapWithConcurrency<T, R>(
@@ -149,7 +152,7 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
         const size = entry?.vsize ?? entry?.size ?? raw?.size ?? null;
         const time = entry?.time ?? raw?.time ?? null;
         const totalValueOut = Array.isArray(raw?.vout)
-          ? raw.vout.reduce((sum: number, vout) => sum + (vout?.value || 0), 0)
+          ? coinAmount(raw.vout.reduce((sum, vout) => sum + normalizeSat(vout?.valueSat, vout?.value), 0n))
           : null;
 
         return {

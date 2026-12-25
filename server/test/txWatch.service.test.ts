@@ -182,6 +182,19 @@ describe('following transactions that wait for a block', () => {
       expect(txLiveSchema.safeParse(tx.live).success).toBe(true);
     });
 
+    it('keeps every digit of an amount that a JavaScript number cannot hold', async () => {
+      // 2^53 + 1 satoshis: the node client hands such an amount over as text.
+      const { vout, ...rest } = rawTx(txid(1));
+      node.override.set('getrawtransaction', () => ({
+        ...rest, vout: [{ ...vout[0], value: 90_071_992.54740993, valueSat: '9007199254740993' }, vout[1]],
+      }));
+
+      const tx = pending(await view(txid(1)));
+
+      expect(tx.vout?.map((output) => output.valueSat)).toEqual(['9007199254740993', '1']);
+      expect(tx.totalValueOutSat).toBe('9007199254740994');
+    });
+
     it('has no fee when the node gives none and an input is not known', async () => {
       node.mempool.set(txid(1), { time: 1_797_854_400 });
 
@@ -234,6 +247,13 @@ describe('following transactions that wait for a block', () => {
       expect(first).toEqual({ txid: txid(1), pending: true, confirmations: 0, live: expect.objectContaining({ state: 'mempool', firstSeenAt: null }) });
       expect(second.vout).toHaveLength(2);
       expect(published).toEqual([txid(1)]);
+    });
+
+    it('says what a special transaction does before a block holds it', async () => {
+      const waiting = { ...rawTx(txid(1)), version: 3, type: 4, proUpRevTx: { version: 2, proTxHash: txid(0xabc), reason: 1, inputsHash: txid(0) } };
+      node.override.set('getrawtransaction', () => waiting);
+
+      expect(pending(await view(txid(1)))).toMatchObject({ txType: 4, special: { kind: 'revoke', proTxHash: txid(0xabc), reason: 'end-of-service' } });
     });
 
     it('does not take a transaction the node gave under another id', async () => {

@@ -40,7 +40,7 @@ export async function withBlockProducers<T extends { txids?: unknown }>(
 }
 
 type RewardTx = RoleTx & { totalValueOutSat?: unknown };
-type SummaryBlock = { txids?: unknown; totalValueOutSat?: unknown };
+export type SummaryBlock = { txids?: unknown; totalValueOutSat?: unknown };
 
 /** What a block's ordinary transactions paid out, or null when its reward or its stake is not known. */
 function transferSatOf(block: SummaryBlock, txById: Map<unknown, RewardTx>): bigint | null {
@@ -73,7 +73,8 @@ function transferSatOf(block: SummaryBlock, txById: Map<unknown, RewardTx>): big
  */
 class StakerWallets {
   private readonly parent = new Map<string, string>();
-  private readonly stakers = new Set<string>();
+  /** How many blocks each staking address won. */
+  private readonly wins = new Map<string, number>();
 
   private root(address: string): string {
     let node = address;
@@ -98,7 +99,7 @@ class StakerWallets {
 
   /** Records a coinstake that `staker` won. */
   add(staker: string, coinstake: RoleTx): void {
-    this.stakers.add(staker);
+    this.wins.set(staker, (this.wins.get(staker) ?? 0) + 1);
     this.join(staker, staker);
     for (const input of Array.isArray(coinstake.vin) ? coinstake.vin : []) {
       const address = input?.address;
@@ -106,9 +107,11 @@ class StakerWallets {
     }
   }
 
-  /** How many wallets won a block. */
-  count(): number {
-    return new Set([...this.stakers].map((staker) => this.root(staker))).size;
+  /** How many blocks each wallet won, the busiest first; one entry for each wallet that won any. */
+  blocksOfEach(): number[] {
+    const blocks = new Map<string, number>();
+    for (const [staker, won] of this.wins) blocks.set(this.root(staker), (blocks.get(this.root(staker)) ?? 0) + won);
+    return [...blocks.values()].sort((a, b) => b - a);
   }
 }
 
@@ -124,18 +127,28 @@ export interface RecentBlocksSummary {
    * the whole.
    */
   transferSat: bigint | undefined;
+  /**
+   * The part of the staked blocks, in percent with two decimals, that the four wallets with the most
+   * of them won; undefined when no staker is identifiable.
+   */
+  topFourShare: number | undefined;
 }
 
-/**
- * Who staked and what was transferred since `sinceTime` (unix seconds). Both come from one list of
- * blocks and their first two transactions, so a block that arrives meanwhile cannot be in one figure
- * and not in the other.
- */
+/** Who staked and what was transferred since `sinceTime` (unix seconds). */
 export async function summarizeBlocksSince(sinceTime: number): Promise<RecentBlocksSummary> {
   const blocks = await Block.find({ time: { $gte: sinceTime } })
     .select({ _id: 0, height: 1, totalValueOutSat: 1, txids: { $slice: 2 } })
     .lean<SummaryBlock[]>();
-  if (blocks.length === 0) return { stakers: undefined, transferSat: 0n };
+  return summarizeBlocks(blocks);
+}
+
+/**
+ * Who staked these blocks and what they transferred; each needs its first two `txids` and its
+ * `totalValueOutSat`. All figures come from this one list and the blocks' first two transactions, so
+ * a block that arrives meanwhile cannot be in one figure and not in the other.
+ */
+export async function summarizeBlocks(blocks: readonly SummaryBlock[]): Promise<RecentBlocksSummary> {
+  if (blocks.length === 0) return { stakers: undefined, transferSat: 0n, topFourShare: undefined };
 
   const firstTwo = blocks.flatMap((block) =>
     Array.isArray(block.txids) ? block.txids.slice(0, 2).filter((txid): txid is string => typeof txid === 'string') : []
@@ -154,6 +167,8 @@ export async function summarizeBlocksSince(sinceTime: number): Promise<RecentBlo
     const sat = transferSatOf(block, txById);
     transferSat = sat == null || transferSat == null ? undefined : transferSat + sat;
   }
-  const stakers = wallets.count();
-  return { stakers: stakers > 0 ? stakers : undefined, transferSat };
+  const won = wallets.blocksOfEach();
+  if (won.length === 0) return { stakers: undefined, transferSat, topFourShare: undefined };
+  const sum = (blocksWon: number[]) => blocksWon.reduce((total, part) => total + part, 0);
+  return { stakers: won.length, transferSat, topFourShare: Math.round((sum(won.slice(0, 4)) / sum(won)) * 10_000) / 100 };
 }

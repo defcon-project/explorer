@@ -12,10 +12,14 @@ import {
   fetchMasternodeSummary,
   fetchMasternodes,
 } from '../services/api';
+import PayoutQueue from '../components/payouts/PayoutQueue';
+import { usePaymentQueue } from '../hooks/usePaymentQueue';
+import { useFavoriteMasternodes } from '../utils/favoriteMasternodes';
 import { formatNumber } from '../utils/formatters';
 import { CountryRanking, ProviderRanking, type CountryRank, type ProviderRank } from './masternodes/DistributionLists';
 import MasternodeTable from './masternodes/MasternodeTable';
 import { buildRows } from './masternodes/masternodeRows';
+import { serviceText } from './masternodes/serviceText';
 import './PageStyles.css';
 import './MasternodesPage.css';
 
@@ -55,6 +59,10 @@ export default function MasternodesPage() {
     queryFn: fetchActiveMasternodeVersions,
     staleTime: 60_000,
   });
+
+  // When each node was paid last and is paid next, matched by proTxHash.
+  const { queue, isPending: queueLoading } = usePaymentQueue();
+  const { favorites } = useFavoriteMasternodes();
 
   const summary = summaryQuery.data;
   const countries = distributionQuery.data?.countries || [];
@@ -121,8 +129,12 @@ export default function MasternodesPage() {
   }, [activeFilter, activeNodes, topCountryCodes]);
 
   const tableRows = useMemo(
-    () => buildRows(visibleNodes, versionsQuery.data?.nodes ?? null),
-    [visibleNodes, versionsQuery.data],
+    () => buildRows(visibleNodes, versionsQuery.data?.nodes ?? null, queue),
+    [visibleNodes, versionsQuery.data, queue],
+  );
+  const services = useMemo(
+    () => new Map(nodes.flatMap((node) => (node.proTxHash ? [[node.proTxHash.toLowerCase(), serviceText(node)] as const] : []))),
+    [nodes],
   );
   // A failed background refresh keeps showing the last good snapshot; only a first load fails here.
   const nodesError =
@@ -272,12 +284,16 @@ export default function MasternodesPage() {
         </div>
       </div>
 
+      <PayoutQueue favorites={favorites} services={services} />
+
       <MasternodeTable
         rows={tableRows}
         loading={nodesLoading}
         error={nodesError}
         versionsLoading={versionsQuery.isPending}
         versionsUnavailable={versionsQuery.isError && !versionsQuery.data}
+        queue={queue}
+        queueLoading={queueLoading}
         activeRegistrations={activeRegistrations}
         pageFilter={
           activeFilter && (

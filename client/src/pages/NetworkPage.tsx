@@ -12,6 +12,7 @@ import type { ActiveMasternodeVersionsView, NetworkView } from '../types/api';
 import { formatNumber, formatAge } from '../utils/formatters';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { blockPath } from '../utils/routes';
+import Trends from './network/Trends';
 import './PageStyles.css';
 import './NetworkPage.css';
 
@@ -461,6 +462,8 @@ export default function NetworkPage() {
             </p>
           </div>
       </div>
+
+      <Trends />
 
       {versionScope === 'direct' && (
         <div className="card">

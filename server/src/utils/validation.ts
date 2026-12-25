@@ -164,6 +164,11 @@ export const masternodeIdParamSchema = z.object({
   id: z.string().trim().min(1, 'Masternode ID is required').max(128, 'ID too long'),
 });
 
+export const masternodePayoutsQuerySchema = z.object({
+  days: z.enum(['7', '30', '90']).default('30').transform((value) => Number(value) as 7 | 30 | 90),
+  format: z.enum(['json', 'csv']).default('json'),
+});
+
 const v1LatestCountBaseSchema = z.object({
   count: optionalQueryInt(1, 100),
 });

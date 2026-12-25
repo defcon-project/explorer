@@ -1,4 +1,9 @@
-.nn-shell { display: grid; gap: 1rem; }
+.nn-shell {
+  display: grid;
+  /* Not wider than the page: a wide table scrolls in its own box. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
 
 .nn-hero,
 .nn-card {

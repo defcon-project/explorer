@@ -1,3 +1,4 @@
+import type { SpecialTxContract } from '../contracts/specialTx';
 import type { TxLiveContract } from '../contracts/txLive';
 
 export interface IVin {
@@ -42,6 +43,10 @@ export interface ITransaction {
   totalValueOutSat: number | string;
   feeSat: number | string;
   isCoinbase: boolean;
+  /** DeFCoN Core's number for the transaction's type, 0 for an ordinary one; absent when it is not known. */
+  txType?: number;
+  /** Transaction detail: what a special transaction did; absent for the others, and while it is not known. */
+  special?: SpecialTxContract;
   confirmations: number;
   /** Transaction detail: the ChainLock state of its block, as on a block; absent when the server cannot say. */
   chainLocked?: boolean;

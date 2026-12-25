@@ -12,6 +12,7 @@ import type {
   MigrationTransparencyView,
   MasternodeDistributionView,
   MasternodesView,
+  PaymentQueueView,
   MasternodeNodesView,
   MasternodeSummaryView,
   MasternodeHealthView,
@@ -194,11 +195,18 @@ export async function fetchAddressGraph(
   return data.data;
 }
 
-export async function fetchAddressTxs(address: string, page = 1, limit = 20) {
+/** `kind`, `from` and `to` keep a part of the list; one that is left out filters nothing. */
+export async function fetchAddressTxs(address: string, page = 1, limit = 20, filter: { kind?: string; from?: string; to?: string } = {}) {
   const { data } = await api.get<PaginatedApiEnvelope<TxView>>(`/address/${address}/txs`, {
-    params: { page, limit },
+    params: { page, limit, ...filter },
   });
   return data;
+}
+
+/** The same transactions as a file. */
+export function addressTxsCsvUrl(address: string, { kind, from, to }: { kind?: string; from?: string; to?: string }): string {
+  const query = new URLSearchParams({ ...(kind && { kind }), ...(from && { from }), ...(to && { to }) }).toString();
+  return `${API_BASE}/api/v1/address/${encodeURIComponent(address)}/export.csv${query && `?${query}`}`;
 }
 
 export async function fetchRichList(page = 1, limit = 100) {
@@ -226,6 +234,10 @@ export async function fetchSyncStatus() {
 export async function fetchNetworkInfo() {
   const { data } = await api.get<ApiEnvelope<NetworkView>>('/network');
   return data.data;
+}
+
+export function dailyTrendsCsvUrl(days: string): string {
+  return `${API_BASE}/api/v1/network/daily?days=${days}&format=csv`;
 }
 
 export async function fetchNetworkVersionSample(hours = 24) {
@@ -282,6 +294,12 @@ export async function fetchMempool(limit = 20) {
 
 export async function fetchMasternodes() {
   const { data } = await api.get<ApiEnvelope<MasternodesView>>('/masternodes');
+  return data.data;
+}
+
+/** When each masternode was paid last and which block will pay it next. */
+export async function fetchPaymentQueue() {
+  const { data } = await api.get<ApiEnvelope<PaymentQueueView>>('/v1/masternodes/payment-queue');
   return data.data;
 }
 
@@ -377,6 +395,10 @@ export async function fetchBanArchive() {
 /** A plain link, so the browser downloads the file itself. */
 export function banArchiveDownloadUrl(format: 'csv' | 'json'): string {
   return `${API_BASE}/api/v1/masternodes/ban-archive/download?format=${format}`;
+}
+
+export function masternodePayoutsCsvUrl(proTxHash: string, days: string): string {
+  return `${API_BASE}/api/v1/masternodes/${encodeURIComponent(proTxHash)}/payouts?days=${days}&format=csv`;
 }
 
 export async function fetchNodeInventory() {

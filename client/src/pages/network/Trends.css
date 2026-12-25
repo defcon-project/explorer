@@ -1,0 +1,165 @@
+/* The Trends section of the Network page: small charts of the same period, one figure each. */
+.trends {
+  margin-bottom: 1.5rem;
+}
+
+.trends-header,
+.trends-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.trends-header {
+  justify-content: space-between;
+}
+
+.trends-controls .btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.trends-pending {
+  margin: 0 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.trends-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1.75rem 2rem;
+}
+
+.trend {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.trend-title {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.trend-readout {
+  margin: 0.2rem 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-readout strong {
+  color: var(--text);
+}
+
+.trend-readout span {
+  display: block;
+}
+
+.trend-plot {
+  position: relative;
+  height: 110px;
+  border-top: 1px solid var(--chart-grid);
+  border-bottom: 1px solid var(--chart-grid);
+  /* A finger drawn along the chart reads the days; up and down still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.trend-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.trend-plot path {
+  fill: none;
+  stroke: var(--chart-series-1);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-plot path.trend-column {
+  stroke-linecap: butt;
+}
+
+.trend-top {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  z-index: 1;
+  padding-right: 0.3rem;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.trend-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--trend-x) * 100%);
+  width: 1px;
+  background: var(--text-muted);
+  pointer-events: none;
+}
+
+.trend-cursor i {
+  position: absolute;
+  bottom: calc(var(--trend-y) * 100%);
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--chart-series-1);
+  transform: translate(-50%, 50%);
+}
+
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.3rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-note {
+  margin: 0.45rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.trend-numbers {
+  margin-top: 1.5rem;
+}
+
+.trend-numbers summary {
+  width: fit-content;
+  padding: 0.4rem 0;
+  color: var(--accent);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.trend-numbers .table-wrapper {
+  max-height: 26rem;
+  margin-top: 0.6rem;
+  overflow: auto;
+}
+
+.trend-numbers td,
+.trend-numbers th {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

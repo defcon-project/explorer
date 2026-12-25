@@ -10,12 +10,16 @@ import {
   masternodeApiResponseSchema,
   masternodeDistributionApiResponseSchema,
   masternodeEventsApiResponseSchema,
+  masternodePaymentQueueApiResponseSchema,
   masternodeHealthApiResponseSchema,
   masternodeNodesApiResponseSchema,
+  masternodePayoutsApiResponseSchema,
   masternodeSummaryApiResponseSchema,
   nodeInventoryApiResponseSchema,
+  masternodeHistoryApiResponseSchema,
   searchApiResponseSchema,
   statsApiResponseSchema,
+  dailyTrendsApiResponseSchema,
 } from '@defcon/shared/dist/contracts';
 
 type OpenApiSchema = Record<string, unknown>;
@@ -32,6 +36,7 @@ const convertToOpenApiSchema = zodToJsonSchema as unknown as OpenApiSchemaConver
 export type OpenApiContractName =
   | 'ActiveMasternodeVersionsApiResponse'
   | 'StatsApiResponse'
+  | 'DailyTrendsApiResponse'
   | 'SearchApiResponse'
   | 'MarketSnapshotApiResponse'
   | 'MarketHistoryApiResponse'
@@ -39,8 +44,11 @@ export type OpenApiContractName =
   | 'MasternodeSummaryApiResponse'
   | 'MasternodeDistributionApiResponse'
   | 'MasternodeNodesApiResponse'
+  | 'MasternodePayoutsApiResponse'
   | 'NodeInventoryApiResponse'
+  | 'MasternodeHistoryApiResponse'
   | 'MasternodeEventsApiResponse'
+  | 'MasternodePaymentQueueApiResponse'
   | 'MasternodeHealthApiResponse'
   | 'BanWaveAnalysisApiResponse'
   | 'BanAttributionApiResponse'
@@ -61,6 +69,7 @@ function toOpenApiSchema(schema: unknown): OpenApiSchema {
 export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> = {
   ActiveMasternodeVersionsApiResponse: toOpenApiSchema(activeMasternodeVersionsApiResponseSchema),
   StatsApiResponse: toOpenApiSchema(statsApiResponseSchema),
+  DailyTrendsApiResponse: toOpenApiSchema(dailyTrendsApiResponseSchema),
   SearchApiResponse: toOpenApiSchema(searchApiResponseSchema),
   MarketSnapshotApiResponse: toOpenApiSchema(marketSnapshotApiResponseSchema),
   MarketHistoryApiResponse: toOpenApiSchema(marketHistoryApiResponseSchema),
@@ -68,8 +77,11 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   MasternodeSummaryApiResponse: toOpenApiSchema(masternodeSummaryApiResponseSchema),
   MasternodeDistributionApiResponse: toOpenApiSchema(masternodeDistributionApiResponseSchema),
   MasternodeNodesApiResponse: toOpenApiSchema(masternodeNodesApiResponseSchema),
+  MasternodePayoutsApiResponse: toOpenApiSchema(masternodePayoutsApiResponseSchema),
   NodeInventoryApiResponse: toOpenApiSchema(nodeInventoryApiResponseSchema),
+  MasternodeHistoryApiResponse: toOpenApiSchema(masternodeHistoryApiResponseSchema),
   MasternodeEventsApiResponse: toOpenApiSchema(masternodeEventsApiResponseSchema),
+  MasternodePaymentQueueApiResponse: toOpenApiSchema(masternodePaymentQueueApiResponseSchema),
   MasternodeHealthApiResponse: toOpenApiSchema(masternodeHealthApiResponseSchema),
   BanWaveAnalysisApiResponse: toOpenApiSchema(banWaveAnalysisApiResponseSchema),
   BanAttributionApiResponse: toOpenApiSchema(banAttributionApiResponseSchema),

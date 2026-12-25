@@ -110,7 +110,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/txs/latest
 - /api/tx/:txid
 - /api/address/:address
-- /api/address/:address/txs
+- /api/address/:address/txs?kind=received|sent|stake|reward&from=YYYY-MM-DD&to=YYYY-MM-DD (all three optional)
 - /api/richlist
 - /api/richlist/distribution
 - /api/network
@@ -121,13 +121,18 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/market/history
 - /api/v1/address/:address/graph?depth=2&maxNodes=120&maxEdges=700
 - /api/v1/address/:address/rewards
+- /api/v1/address/:address/export.csv?kind=&from=&to= (the transactions of an address as a CSV file, at most 10,000)
 - /api/v1/rewards/current
 - /api/v1/network/health
+- /api/v1/network/daily?days=30|90|365&format=json|csv (blocks, gaps, difficulty, transfers, stakers and new addresses of each day)
 - /api/v1/masternodes/health
+- /api/v1/masternodes/:proTxHash/history (the registration of one masternode and what transactions changed since)
 - /api/v1/masternodes/events
+- /api/v1/masternodes/payment-queue (when each masternode was paid last, and which block pays it next)
 - /api/v1/masternodes/bans/stats
 - /api/v1/masternodes/bans/export?format=ndjson|csv|json
 - /api/v1/masternodes/bans/schema
+- /api/v1/masternodes/:proTxHash/payouts?days=7|30|90&format=json|csv (what the blocks paid to one masternode)
 
 Amount fields outside /api/ai/*: fields ending in "Sat" (balanceSat, rewardSat, totalValueOutSat, ...) are satoshi integer strings; the matching fields without the suffix (balance, reward, totalValueOut) are DFCN numbers.
 

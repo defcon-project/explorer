@@ -3,19 +3,22 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { HiOutlineServerStack } from 'react-icons/hi2';
 import { fetchActiveMasternodeVersions } from '../services/api';
-import { fetchMasternodeDetail, fetchMasternodeNodeEvents } from '../services/validatedApi';
+import { fetchMasternodeDetail, fetchMasternodeHistory, fetchMasternodeNodeEvents } from '../services/validatedApi';
 import type { MasternodeDetailView } from '../types/api';
+import NextRewardCard from '../components/payouts/NextRewardCard';
 import CopyButton from '../components/ui/CopyButton';
 import FavoriteButton from '../components/ui/FavoriteButton';
 import OwnLabel from '../components/ui/OwnLabel';
 import OwnLabelEditor from '../components/ui/OwnLabelEditor';
 import StatePanel from '../components/ui/StatePanel';
 import TimeText from '../components/ui/TimeText';
-import { formatNumber } from '../utils/formatters';
-import { addressPath, blockPath, isProTxHash, masternodePath } from '../utils/routes';
+import { formatNumber, truncateHash } from '../utils/formatters';
+import { addressPath, blockPath, isProTxHash, masternodePath, txPath } from '../utils/routes';
 import { useFavoriteMasternodes } from '../utils/favoriteMasternodes';
+import { chainEntries, eventEntry, hasGap, sortTimeline, type TimelineEntry } from './masternodes/nodeTimeline';
 import { registrationKey } from './masternodes/masternodeRows';
 import { describeEvent, eventsOfRegistration, statusName, statusTone } from './masternodes/nodeEvents';
+import PayoutHistory from './masternodes/PayoutHistory';
 import './PageStyles.css';
 import './masternodes/masternodeBadges.css';
 import './MasternodeDetailPage.css';
@@ -115,6 +118,29 @@ function VersionValue({ node }: { node: MasternodeDetailView }) {
   );
 }
 
+/** Where a timeline entry leads: its block and, for a change made on the chain, its transaction. */
+function Details({ entry }: { entry: TimelineEntry }) {
+  const { details, recovered, txid } = entry;
+  if (details.length === 0 && !recovered && !txid) return muted('—');
+  return (
+    <>
+      {details.map(({ label, text, href, full }) => (
+        <span key={label} className="mnd-detail">
+          {label} {href ? <Link to={href} className="mono" title={full}>{text}</Link> : <span className="mono" title={full}>{text}</span>}
+        </span>
+      ))}
+      {recovered && (
+        <span className="mnd-detail">
+          Recovered <TimeText value={recovered.timeMs} />
+          {recovered.height != null && <> · <Link to={blockPath(recovered.height)}>{formatNumber(recovered.height)}</Link></>}
+        </span>
+      )}
+      {txid && <span className="mnd-detail">Transaction <Link to={txPath(txid)} className="mono" title={txid}>{truncateHash(txid, 8)}</Link></span>}
+    </>
+  );
+}
+
+/** The registration, what the chain's transactions changed since, and what the explorer recorded of its status. */
 function PoseHistory({ node }: { node: MasternodeDetailView }) {
   const eventsQuery = useQuery({
     queryKey: ['masternode', node.proTxHash, 'events', node.id],
@@ -122,18 +148,29 @@ function PoseHistory({ node }: { node: MasternodeDetailView }) {
     staleTime: 60_000,
     placeholderData: undefined,
   });
+  const historyQuery = useQuery({
+    queryKey: ['masternode', node.proTxHash, 'history'],
+    queryFn: () => fetchMasternodeHistory(node.proTxHash ?? ''),
+    staleTime: 60_000,
+    placeholderData: undefined,
+  });
 
   let body: ReactNode;
-  if (eventsQuery.isPending) {
-    body = <StatePanel title="Loading PoSe history..." />;
-  } else if (eventsQuery.isError) {
-    body = <StatePanel tone="danger" title="PoSe history could not be loaded" description="The node details above are not affected." />;
+  if (eventsQuery.isPending || historyQuery.isPending) {
+    body = <StatePanel title="Loading history..." />;
   } else {
-    const { shown, hidden } = eventsOfRegistration(eventsQuery.data, node);
+    const { shown, hidden } = eventsQuery.data ? eventsOfRegistration(eventsQuery.data, node) : { shown: [], hidden: 0 };
+    const history = historyQuery.data;
+    const entries = sortTimeline([
+      ...(history ? chainEntries(history) : []),
+      ...shown.map((event, index) => eventEntry(event, describeEvent(event), index)),
+    ]);
     body = (
       <>
-        {shown.length === 0 ? (
-          <StatePanel title="No recorded events" description="Nothing was recorded for this registration in the kept period." />
+        {!eventsQuery.data && <StatePanel tone="danger" title="PoSe history could not be loaded" description="The node details above are not affected." />}
+        {!history && <StatePanel tone="danger" title="The changes made by transactions could not be loaded" description="The node details above are not affected." />}
+        {entries.length === 0 ? (
+          eventsQuery.data && history == null && <StatePanel title="No recorded events" description="Nothing was recorded for this registration in the kept period." />
         ) : (
           <div className="mnd-events-wrap">
             <table className="mnd-events">
@@ -141,33 +178,35 @@ function PoseHistory({ node }: { node: MasternodeDetailView }) {
                 <tr>
                   <th>Time</th>
                   <th>Event</th>
-                  <th>Ban block</th>
-                  <th>Recovered</th>
+                  <th>Block</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
-                {shown.map((event, index) => (
-                  <tr key={String(event._id ?? `${event.detectedAt}-${index}`)}>
-                    <td data-label="Time"><TimeText value={event.detectedAt} /></td>
-                    <td data-label="Event">{describeEvent(event)}</td>
-                    <td data-label="Ban block"><Height height={event.poseBanHeight} none="—" /></td>
-                    <td data-label="Recovered">
-                      {event.recoveredAt ? (
-                        <>
-                          <TimeText value={event.recoveredAt} />
-                          {event.recoveredHeight != null && event.recoveredHeight > 0 && (
-                            <> · <Link to={blockPath(event.recoveredHeight)}>{formatNumber(event.recoveredHeight)}</Link></>
-                          )}
-                        </>
-                      ) : (
-                        muted('—')
-                      )}
-                    </td>
+                {entries.map((entry) => (
+                  <tr key={entry.key}>
+                    <td data-label="Time"><TimeText value={entry.timeMs} /></td>
+                    <td data-label="Event">{entry.title}</td>
+                    <td data-label="Block"><Height height={entry.height} none="—" /></td>
+                    <td data-label="Details"><Details entry={entry} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {history && hasGap(history) && (
+          <p className="mnd-note">
+            Earlier history is not loaded:{' '}
+            {history.recordedFromHeight == null ? (
+              'the explorer does not keep yet what the transactions of a masternode change.'
+            ) : (
+              <>
+                a change made by a transaction before block{' '}
+                <Link to={blockPath(history.recordedFromHeight)}>{formatNumber(history.recordedFromHeight)}</Link> is not listed.
+              </>
+            )}
+          </p>
         )}
         {hidden > 0 && (
           <p className="mnd-note">
@@ -184,11 +223,11 @@ function PoseHistory({ node }: { node: MasternodeDetailView }) {
     <section className="card mnd-card" aria-labelledby="mnd-history-title">
       <div className="card-header">
         <div>
-          <h2 className="card-title" id="mnd-history-title">PoSe history</h2>
+          <h2 className="card-title" id="mnd-history-title">History</h2>
           <p className="mnd-card-subtitle">
-            Status changes, bans and recoveries recorded by the explorer. A ban shows the time of its ban block; other
-            changes show when the explorer recorded them. Block numbers come from the chain. Events are kept for 90 days;
-            the latest {EVENT_LIMIT} are shown.
+            The registration and its updates come from the transactions of the chain. Status changes, bans and recoveries
+            were recorded by the explorer: a ban shows the time of its ban block, other changes when the explorer recorded
+            them. Those are kept for 90 days; the latest {EVENT_LIMIT} are shown.
           </p>
         </div>
       </div>
@@ -245,6 +284,8 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
         )}
       </div>
 
+      <NextRewardCard proTxHash={proTxHash} />
+
       <div className="mnd-grid">
         <section className="card mnd-card" aria-labelledby="mnd-identity-title">
           <div className="card-header"><h2 className="card-title" id="mnd-identity-title">Identity</h2></div>
@@ -296,6 +337,8 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
           </dl>
         </section>
       </div>
+
+      <PayoutHistory proTxHash={proTxHash} />
 
       <PoseHistory node={node} />
     </div>

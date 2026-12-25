@@ -23,6 +23,8 @@ import type {
   MasternodeListItemContract,
   MasternodeNodeContract,
   MasternodeDetailContract,
+  MasternodePaymentEntryContract,
+  MasternodePaymentQueueContract,
   MasternodeNodeEventContract,
   MasternodeNodesContract,
   MasternodeOffenderContract,
@@ -488,6 +490,9 @@ export type MasternodeDetailView = MasternodeDetailContract;
 export type MasternodeNodeEventView = MasternodeNodeEventContract;
 export type MasternodeAnalyticsView = MasternodeAnalyticsContract;
 export type MasternodesView = MasternodePayloadContract;
+/** The masternode payment order from `/v1/masternodes/payment-queue`, as of its block `height`. */
+export type PaymentQueueView = MasternodePaymentQueueContract;
+export type PaymentEntryView = MasternodePaymentEntryContract;
 export type MasternodeListItemView = MasternodeListItemContract;
 export type MasternodeSummaryView = MasternodeSummaryContract;
 export type MasternodeDistributionView = MasternodeDistributionContract;

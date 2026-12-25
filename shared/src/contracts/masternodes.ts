@@ -165,7 +165,39 @@ export const masternodeDetailSchema = masternodeNodeSchema
   })
   .passthrough();
 
+/** One registration in the payment order: when it was paid last, and which block will pay it. */
+export const masternodePaymentEntrySchema = z.object({
+  proTxHash: z.string().regex(/^[0-9a-f]{64}$/),
+  /**
+   * `queued`: in line, with the block that will pay it. `banned` and `suspended`: earns nothing
+   * until it is back. `unknown`: the order could not be told from the node's answer.
+   */
+  state: z.enum(['queued', 'banned', 'suspended', 'unknown']),
+  /** The last block that paid it; 0 when none ever did, null when the node did not say. */
+  lastPaidHeight: integer.nonnegative().nullable(),
+  /** The time of that block, in seconds; null when it is not known. */
+  lastPaidAt: integer.nonnegative().nullable(),
+  /** The block that will pay it if the list does not change until then; only when `queued`. */
+  nextHeight: integer.positive().nullable(),
+});
+
+/** `GET /api/v1/masternodes/payment-queue`: the payment order as of block `height`. */
+export const masternodePaymentQueueSchema = z.object({
+  height: integer.positive(),
+  /** The time of that block, in seconds. */
+  blockTime: integer.nonnegative(),
+  observedAt: isoDateTime,
+  /** The pace blocks are expected at. */
+  secondsPerBlock: integer.positive(),
+  /** What the next block pays its masternode, in DFCN. */
+  reward: finiteNumber.nonnegative(),
+  /** How many masternodes are in line; null while the order is not known. */
+  queueLength: integer.nonnegative().nullable(),
+  entries: z.array(masternodePaymentEntrySchema),
+});
+
 export const masternodeApiResponseSchema = apiSuccessSchema(masternodePayloadSchema);
+export const masternodePaymentQueueApiResponseSchema = apiSuccessSchema(masternodePaymentQueueSchema);
 export const masternodeDetailApiResponseSchema = apiSuccessSchema(masternodeDetailSchema);
 /**
  * One event as `GET /api/v1/masternodes/:id/events` sends it: the stored document as JSON, so every
@@ -196,6 +228,8 @@ export type MasternodeProviderContract = z.infer<typeof masternodeProviderSchema
 export type MasternodeNodeContract = z.infer<typeof masternodeNodeSchema>;
 export type MasternodeDetailContract = z.infer<typeof masternodeDetailSchema>;
 export type MasternodeNodeEventContract = z.infer<typeof masternodeNodeEventSchema>;
+export type MasternodePaymentEntryContract = z.infer<typeof masternodePaymentEntrySchema>;
+export type MasternodePaymentQueueContract = z.infer<typeof masternodePaymentQueueSchema>;
 export type MasternodeAnalyticsContract = z.infer<typeof masternodeAnalyticsSchema>;
 export type MasternodePayloadContract = z.infer<typeof masternodePayloadSchema>;
 export type MasternodeSummaryContract = z.infer<typeof masternodeSummarySchema>;

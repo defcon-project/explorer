@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { SpecialTxContract } from '@defcon/shared';
 
 export interface TransactionDocument extends Document {
   txid: string;
@@ -33,6 +34,10 @@ export interface TransactionDocument extends Document {
   totalValueOutSat: mongoose.Types.Decimal128;
   feeSat: mongoose.Types.Decimal128;
   isCoinbase: boolean;
+  /** DeFCoN Core's number for its type, 0 for an ordinary transaction; absent on those indexed before it was stored. */
+  txType?: number;
+  /** What a special transaction did (domain/transactions/specialTx.ts). */
+  special?: SpecialTxContract;
   addressUpdatesApplied?: boolean;
 }
 
@@ -95,6 +100,8 @@ const transactionSchema = new Schema<TransactionDocument>(
     totalValueOutSat: { type: Schema.Types.Decimal128, default: '0' },
     feeSat: { type: Schema.Types.Decimal128, default: '0' },
     isCoinbase: { type: Boolean, default: false },
+    txType: { type: Number },
+    special: { type: Schema.Types.Mixed },
     addressUpdatesApplied: { type: Boolean, default: false, index: true },
   },
   { timestamps: true }
@@ -110,6 +117,12 @@ transactionSchema.index({ 'vout.scriptPubKey.addresses': 1, blockheight: -1 });
 transactionSchema.index({ involvedAddresses: 1, blockheight: -1, _id: -1 }, { name: ADDRESS_TX_INDEX });
 // Coinbase + address lookup for v1 address rewards aggregation
 transactionSchema.index({ isCoinbase: 1, 'vout.scriptPubKey.addresses': 1 });
+
+// The special transactions about one masternode, newest first. Only those are in it: a few among all.
+transactionSchema.index(
+  { 'special.proTxHash': 1, blockheight: -1, _id: -1 },
+  { name: 'masternode_changes', partialFilterExpression: { 'special.proTxHash': { $exists: true } } }
+);
 
 /**
  * The transactions among which the home page looks for the latest transfers: not a block reward,

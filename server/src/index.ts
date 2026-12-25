@@ -14,6 +14,7 @@ import { syncService } from './services/sync.service';
 import { masternodePollerService } from './services/masternodePoller.service';
 import { networkHealthService } from './services/networkHealth.service';
 import { chainLockService } from './services/chainLock.service';
+import { masternodePayoutRecorder } from './services/masternodePayout.service';
 import { txWatchService } from './services/txWatch.service';
 import { seedNodeService } from './services/seedNode.service';
 import { nodeInventoryService } from './services/nodeInventory.service';
@@ -196,6 +197,9 @@ function startBackgroundServices(reason: string): void {
   });
   txWatchService.start().catch((err) => {
     logger.error(`Failed to start the transaction follower (${reason}):`, err);
+  });
+  masternodePayoutRecorder.start().catch((err) => {
+    logger.error(`Failed to start the masternode payment recorder (${reason}):`, err);
   });
   seedNodeService.start().catch((err) => {
     logger.error(`Failed to start seed node poller (${reason}):`, err);
@@ -439,6 +443,7 @@ async function stopServices(): Promise<void> {
   networkHealthService.stop();
   chainLockService.stop();
   txWatchService.stop();
+  masternodePayoutRecorder.stop();
   seedNodeService.stop();
   networkNoiseRetentionService.stop();
   poseBanArchiveService.stop();

@@ -45,7 +45,8 @@ chain reorganizations. In production the server also serves the built client. It
 ## Running locally
 
 You need Node.js at the version in [`.node-version`](.node-version), MongoDB, and a DeFCoN Core node
-with `server=1` and RPC reachable only from localhost or a private network (`txindex=1` is recommended).
+with `server=1` and RPC reachable only from localhost or a private network. `txindex=1` is recommended; the payout
+history of the masternodes needs it.
 
 ```bash
 git clone https://github.com/defcon-project/explorer

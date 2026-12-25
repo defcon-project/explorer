@@ -12,6 +12,7 @@ import type {
   MigrationTransparencyView,
   MasternodeDistributionView,
   MasternodesView,
+  PaymentQueueView,
   MasternodeNodesView,
   MasternodeSummaryView,
   MasternodeHealthView,
@@ -292,6 +293,12 @@ export async function fetchMasternodes() {
   return data.data;
 }
 
+/** When each masternode was paid last and which block will pay it next. */
+export async function fetchPaymentQueue() {
+  const { data } = await api.get<ApiEnvelope<PaymentQueueView>>('/v1/masternodes/payment-queue');
+  return data.data;
+}
+
 export async function fetchMasternodeSummary() {
   const { data } = await api.get<ApiEnvelope<MasternodeSummaryView>>('/masternodes/summary');
   return data.data;
@@ -384,6 +391,10 @@ export async function fetchBanArchive() {
 /** A plain link, so the browser downloads the file itself. */
 export function banArchiveDownloadUrl(format: 'csv' | 'json'): string {
   return `${API_BASE}/api/v1/masternodes/ban-archive/download?format=${format}`;
+}
+
+export function masternodePayoutsCsvUrl(proTxHash: string, days: string): string {
+  return `${API_BASE}/api/v1/masternodes/${encodeURIComponent(proTxHash)}/payouts?days=${days}&format=csv`;
 }
 
 export async function fetchNodeInventory() {

@@ -1,5 +1,6 @@
 import { config } from '../src/config';
 import { Block } from '../src/models/Block';
+import { MasternodePayment } from '../src/models/MasternodePayment';
 import { SyncState } from '../src/models/SyncState';
 import { Transaction } from '../src/models/Transaction';
 import { ReorgHandler } from '../src/services/reorgHandler';
@@ -104,6 +105,9 @@ describe('ReorgHandler', () => {
       return '';
     });
 
+    const paymentDeleteSpy = jest
+      .spyOn(MasternodePayment, 'deleteMany')
+      .mockResolvedValue({ deletedCount: 1 } as never);
     const txDeleteSpy = jest
       .spyOn(Transaction, 'deleteMany')
       .mockResolvedValue({ deletedCount: 12 } as never);
@@ -115,6 +119,7 @@ describe('ReorgHandler', () => {
     const result = await handler.checkForReorg(100);
 
     expect(result).toBe(99);
+    expect(paymentDeleteSpy).toHaveBeenCalledWith({ height: { $gt: 99 } });
     expect(txDeleteSpy).toHaveBeenCalledWith({ blockheight: { $gt: 99 } });
     expect(blockDeleteSpy).toHaveBeenCalledWith({ height: { $gt: 99 } });
     expect(rebuildAddressIndex).toHaveBeenCalledTimes(1);
@@ -152,6 +157,7 @@ describe('ReorgHandler', () => {
     jest.spyOn(rpcService, 'getBlockHash').mockImplementation(async (height: number) =>
       height === 100 ? 'new-100' : 'common-99'
     );
+    jest.spyOn(MasternodePayment, 'deleteMany').mockResolvedValue({ deletedCount: 1 } as never);
     jest.spyOn(Transaction, 'deleteMany').mockResolvedValue({ deletedCount: 1 } as never);
     jest.spyOn(Block, 'deleteMany').mockResolvedValue({ deletedCount: 1 } as never);
     const syncUpdateSpy = jest.spyOn(SyncState, 'findOneAndUpdate').mockResolvedValue({} as never);

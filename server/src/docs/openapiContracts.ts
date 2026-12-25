@@ -10,10 +10,13 @@ import {
   masternodeApiResponseSchema,
   masternodeDistributionApiResponseSchema,
   masternodeEventsApiResponseSchema,
+  masternodePaymentQueueApiResponseSchema,
   masternodeHealthApiResponseSchema,
   masternodeNodesApiResponseSchema,
+  masternodePayoutsApiResponseSchema,
   masternodeSummaryApiResponseSchema,
   nodeInventoryApiResponseSchema,
+  masternodeHistoryApiResponseSchema,
   searchApiResponseSchema,
   statsApiResponseSchema,
 } from '@defcon/shared/dist/contracts';
@@ -39,8 +42,11 @@ export type OpenApiContractName =
   | 'MasternodeSummaryApiResponse'
   | 'MasternodeDistributionApiResponse'
   | 'MasternodeNodesApiResponse'
+  | 'MasternodePayoutsApiResponse'
   | 'NodeInventoryApiResponse'
+  | 'MasternodeHistoryApiResponse'
   | 'MasternodeEventsApiResponse'
+  | 'MasternodePaymentQueueApiResponse'
   | 'MasternodeHealthApiResponse'
   | 'BanWaveAnalysisApiResponse'
   | 'BanAttributionApiResponse'
@@ -68,8 +74,11 @@ export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> 
   MasternodeSummaryApiResponse: toOpenApiSchema(masternodeSummaryApiResponseSchema),
   MasternodeDistributionApiResponse: toOpenApiSchema(masternodeDistributionApiResponseSchema),
   MasternodeNodesApiResponse: toOpenApiSchema(masternodeNodesApiResponseSchema),
+  MasternodePayoutsApiResponse: toOpenApiSchema(masternodePayoutsApiResponseSchema),
   NodeInventoryApiResponse: toOpenApiSchema(nodeInventoryApiResponseSchema),
+  MasternodeHistoryApiResponse: toOpenApiSchema(masternodeHistoryApiResponseSchema),
   MasternodeEventsApiResponse: toOpenApiSchema(masternodeEventsApiResponseSchema),
+  MasternodePaymentQueueApiResponse: toOpenApiSchema(masternodePaymentQueueApiResponseSchema),
   MasternodeHealthApiResponse: toOpenApiSchema(masternodeHealthApiResponseSchema),
   BanWaveAnalysisApiResponse: toOpenApiSchema(banWaveAnalysisApiResponseSchema),
   BanAttributionApiResponse: toOpenApiSchema(banAttributionApiResponseSchema),

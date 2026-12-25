@@ -1,5 +1,6 @@
 import {
   banAttributionApiResponseSchema,
+  burnApiResponseSchema,
   poseObservedEventsApiResponseSchema,
   dailyTrendsApiResponseSchema,
   dnsSeederNodesApiResponseSchema,
@@ -17,6 +18,12 @@ import { api, isNotFoundError } from './api';
 // `e2e/first-load-bundle.spec.ts` guards that. For the same reason `shared/package.json` marks the
 // shared package as free of side effects: without it the bundler keeps every schema module that
 // the package's index re-exports, wherever the index is imported.
+
+/** What was burned: the sum, one page of the list, and what waits for a block. */
+export async function fetchBurnPage(page: number, limit: number) {
+  const { data } = await api.get('/burn', { params: { page, limit } });
+  return burnApiResponseSchema.parse(data);
+}
 
 /** What the chain's transactions did to one masternode. The answer must name the same registration. */
 export async function fetchMasternodeHistory(proTxHash: string) {

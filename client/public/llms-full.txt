@@ -47,7 +47,8 @@ Version: 2026-12-21
 - Emission model: static (no halving schedule in v1.0 doc)
 - Documented daily emission: 6,048,000 DFCN (whitepaper v1.0; matches the 10,500 DFCN block reward before block 191,232)
 - Emission at the 150-second target (576 blocks a day): about 3,168,000 DFCN a day since block 191,232
-- Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN)
+- Live circulating supply: GET /api/stats (data.supply.circulating, in DFCN); burned coins (data.supply.burned) are already taken off
+- Burn address: AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6, the hash of the script 6a0c4446434e2d4255524e2d5631 (OP_RETURN DFCN-BURN-V1), which always fails. There is no key to it: coins sent there can never be spent. What was burned: GET /api/burn (data.total.amountSat, in satoshis), page /burn
 
 ## Governance Notes
 - Dual governance framing in public docs:
@@ -113,6 +114,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/address/:address/txs?kind=received|sent|stake|reward&from=YYYY-MM-DD&to=YYYY-MM-DD (all three optional)
 - /api/richlist
 - /api/richlist/distribution
+- /api/burn
 - /api/network
 - /api/mempool
 - /api/masternodes
@@ -144,6 +146,7 @@ Amount fields outside /api/ai/*: fields ending in "Sat" (balanceSat, rewardSat, 
 - /tx/:txid
 - /address/:address
 - /richlist
+- /burn
 - /mining
 - /network
 - /chain-health

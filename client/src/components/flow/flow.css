@@ -269,6 +269,10 @@
 }
 
 /* Address page: one line per transaction, opening its flow below. */
+.address-burn-note {
+  margin: 0.6rem 0 0;
+}
+
 .address-tx-rows {
   list-style: none;
   margin: 0;

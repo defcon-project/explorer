@@ -15,8 +15,9 @@ export const statsDataSchema = z.object({
     bytes: nonNegativeInteger,
   }),
   supply: z.object({
-    circulating: nonNegativeNumber,
+    circulating: nonNegativeNumber.describe('What was issued, less what was burned, in DFCN.'),
     max: nonNegativeNumber.nullable(),
+    burned: nonNegativeNumber.optional().describe('What was burned in blocks, in DFCN: already taken off `circulating`. See GET /api/burn.'),
   }),
   blockReward: nonNegativeNumber,
   stakingReward: nonNegativeNumber,

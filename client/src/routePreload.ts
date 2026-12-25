@@ -8,6 +8,7 @@ const ROUTE_PRELOADERS: Record<string, () => Promise<unknown>> = {
   '/blocks': () => import('./pages/BlocksPage'),
   '/txs': () => import('./pages/TransactionsPage'),
   '/richlist': () => import('./pages/RichListPage'),
+  '/burn': () => import('./pages/BurnPage'),
   '/mining': () => import('./pages/MiningPage'),
   '/network': () => import('./pages/NetworkPage'),
   '/chain-health': () => import('./pages/NetworkHealthPage'),

@@ -601,6 +601,24 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/network/daily': {
+      get: {
+        tags: ['V1', 'Network'],
+        summary: 'What the chain did on each finished day',
+        description:
+          'One entry for each finished day in UTC, oldest first: blocks, long gaps, difficulty, transfers, staking wallets and new addresses. ' +
+          'After a start the server counts them anew: until then `pending`, in a CSV file the header X-Pending-Days, says how many are missing. See docs/api.md, "The chain day by day".',
+        parameters: [
+          { name: 'days', in: 'query', description: 'The period', schema: { type: 'integer', enum: [30, 90, 365], default: 90 } },
+          { name: 'format', in: 'query', description: 'Output format', schema: { type: 'string', enum: ['json', 'csv'], default: 'json' } },
+        ],
+        responses: {
+          200: openApiSuccessResponse('DailyTrendsApiResponse'),
+          400: OpenApiResponses.badRequest,
+          500: OpenApiResponses.internalError,
+        },
+      },
+    },
     '/api/v1/network/sporks': {
       get: {
         tags: ['V1'],

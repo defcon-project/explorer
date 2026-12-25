@@ -222,6 +222,29 @@ least). One request reads at most 30 pages and stops asking for more after 45 se
 that needs more is answered in part with `truncated: true`, and the next request carries on
 from there. A failing exchange is asked again after the same pause, not once per request.
 
+### The chain day by day
+
+`GET /api/v1/network/daily?days=30|90|365` (90 without `days`) gives one entry for each finished day in UTC, oldest
+first: the "Trends" of the Network page. `&format=csv` gives the same as a file.
+
+| Field | Meaning |
+|---|---|
+| `blocks` | blocks whose time is in the day |
+| `longGaps` | blocks that came more than 20 minutes after the one before them |
+| `longestGapSeconds` | the longest time between two blocks, also when it was shorter than that; a gap over midnight belongs to the day it ended on |
+| `difficulty` | the average of the day's blocks |
+| `transfers` | transactions that are neither a block reward nor a stake, and have an output |
+| `transferSat` | what the ordinary transactions paid out, in satoshis, change included; the same rule as `transferValue24h` in `/api/stats` |
+| `stakingWallets` | wallets that won a block; the addresses one stake spends count as one wallet |
+| `topFourShare` | the part of the staked blocks, in percent, that the four wallets with the most of them won |
+| `newAddresses` | addresses seen for the first time |
+
+A figure that is not known is `null`. A day is finished when the chain is two hours into the next one; the day the
+chain started on, which was not a whole one, is left out. The server counts the days from its own database after each
+start, the newest first, and keeps them in memory: nothing is stored for this. Until it is done, `pending` (in a file
+the header `X-Pending-Days`) says how many days of the period are still missing, and the answer is not to be cached.
+When blocks are replaced, the days that lost some of theirs are counted again.
+
 ### Transfers on the home page
 
 `GET /api/dashboard/overview` carries `transfers`: the ten latest transactions that move coins, newest first,

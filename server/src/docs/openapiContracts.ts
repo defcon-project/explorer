@@ -19,6 +19,7 @@ import {
   masternodeHistoryApiResponseSchema,
   searchApiResponseSchema,
   statsApiResponseSchema,
+  dailyTrendsApiResponseSchema,
 } from '@defcon/shared/dist/contracts';
 
 type OpenApiSchema = Record<string, unknown>;
@@ -35,6 +36,7 @@ const convertToOpenApiSchema = zodToJsonSchema as unknown as OpenApiSchemaConver
 export type OpenApiContractName =
   | 'ActiveMasternodeVersionsApiResponse'
   | 'StatsApiResponse'
+  | 'DailyTrendsApiResponse'
   | 'SearchApiResponse'
   | 'MarketSnapshotApiResponse'
   | 'MarketHistoryApiResponse'
@@ -67,6 +69,7 @@ function toOpenApiSchema(schema: unknown): OpenApiSchema {
 export const openApiContractSchemas: Record<OpenApiContractName, OpenApiSchema> = {
   ActiveMasternodeVersionsApiResponse: toOpenApiSchema(activeMasternodeVersionsApiResponseSchema),
   StatsApiResponse: toOpenApiSchema(statsApiResponseSchema),
+  DailyTrendsApiResponse: toOpenApiSchema(dailyTrendsApiResponseSchema),
   SearchApiResponse: toOpenApiSchema(searchApiResponseSchema),
   MarketSnapshotApiResponse: toOpenApiSchema(marketSnapshotApiResponseSchema),
   MarketHistoryApiResponse: toOpenApiSchema(marketHistoryApiResponseSchema),

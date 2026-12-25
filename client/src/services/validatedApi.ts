@@ -1,6 +1,7 @@
 import {
   banAttributionApiResponseSchema,
   poseObservedEventsApiResponseSchema,
+  dailyTrendsApiResponseSchema,
   dnsSeederNodesApiResponseSchema,
   masternodeDetailApiResponseSchema,
   masternodeNodeEventsApiResponseSchema,
@@ -93,4 +94,10 @@ export async function fetchDnsSeederNodes() {
     params: { t: Date.now() },
   });
   return dnsSeederNodesApiResponseSchema.parse(data);
+}
+
+/** What the chain did on each finished day of the last 30, 90 or 365. */
+export async function fetchDailyTrends(days: string) {
+  const { data } = await api.get('/v1/network/daily', { params: { days } });
+  return dailyTrendsApiResponseSchema.parse(data).data;
 }

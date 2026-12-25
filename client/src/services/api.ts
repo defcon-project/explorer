@@ -236,6 +236,10 @@ export async function fetchNetworkInfo() {
   return data.data;
 }
 
+export function dailyTrendsCsvUrl(days: string): string {
+  return `${API_BASE}/api/v1/network/daily?days=${days}&format=csv`;
+}
+
 export async function fetchNetworkVersionSample(hours = 24) {
   const { data } = await api.get<ApiEnvelope<NetworkVersionSampleView>>('/v1/node-inventory/versions', {
     params: { hours },

@@ -257,6 +257,7 @@ own (`address_transfers`), which MongoDB builds when the server first starts wit
 - The lines are newest first, at most 10 000. When more transactions match, the header `X-Truncated` is `true` and the
   last line says so; `X-Total-Count` always has the whole number. Shorter periods give the others.
 - Without a filter, and with nothing left out, the `net_dfcn` add up to the balance the explorer gives for the address.
+  Only a transaction with an input the explorer could not trace makes a difference: the balance leaves it out.
 - The file is built for each request and never cached. A visitor can ask for ten a minute. A download that breaks off
   is not complete: the connection is cut, so programs report an error.
 

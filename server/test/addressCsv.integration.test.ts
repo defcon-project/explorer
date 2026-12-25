@@ -161,6 +161,29 @@ describe.skipIf(!baseUri)('the transactions of an address as a CSV file, with di
     });
   });
 
+  it('ends quietly also when the visitor leaves before the first line', async () => {
+    await Transaction.insertMany(NAMES.map(stored));
+    const error = vi.spyOn(logger, 'error').mockImplementation((() => logger) as never);
+    let counted!: (total: number) => void;
+    const counting = vi.spyOn(Transaction, 'countDocuments').mockReturnValue(new Promise<number>((resolve) => { counted = resolve; }) as never);
+    const answers: http.ServerResponse[] = [];
+    const server = http.createServer((req, res) => { answers.push(res); app(req, res); }).listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    try {
+      const visitor = http.get({ port: (server.address() as AddressInfo).port, path: `/api/v1/address/${ME}/export.csv`, headers: { 'x-real-ip': '198.51.100.2' } });
+      visitor.once('error', () => undefined);
+      await vi.waitFor(() => expect(counting).toHaveBeenCalled());
+      visitor.destroy();
+      await vi.waitFor(() => expect(answers[0].destroyed).toBe(true));
+      counted(NAMES.length);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('cuts the connection when the database fails in the middle, so that a part is not taken for the whole', async () => {
     await Transaction.insertMany(NAMES.map(stored));
     const error = vi.spyOn(logger, 'error').mockImplementation((() => logger) as never);

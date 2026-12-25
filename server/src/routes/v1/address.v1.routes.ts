@@ -588,10 +588,11 @@ router.get('/:address/export.csv', csvLimiter, withCachePolicy('no-store'), asyn
     res.setHeader('X-Truncated', String(truncated));
     await pipeline(Readable.from(chunks), res);
   } catch (error) {
+    // A visitor who stopped the download, or left before its first line, is no error.
+    if ((error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE') return;
     if (!res.headersSent) return sendInternalError(res, 'Failed to export the transactions', error);
-    // The answer has begun: the pipeline has cut the connection, so that a part is not taken for the
-    // whole. A visitor who stopped the download is no error.
-    if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') logger.error(`The transactions of ${address} could not be exported in full:`, error);
+    // The answer has begun: the pipeline has cut the connection, so that a part is not taken for the whole.
+    logger.error(`The transactions of ${address} could not be exported in full:`, error);
   }
 });
 

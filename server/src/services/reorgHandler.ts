@@ -53,11 +53,13 @@ export class ReorgHandler {
 
     logger.warn(`Chain reorg detected at height ${lastHeight}!`);
 
-    // Walk backwards to find fork point, bounded by configured max depth.
+    // Walk backwards to find fork point, bounded by configured max depth. Everything stored above that point is
+    // deleted, also what is stored above `lastHeight`, so that counts as well.
+    const allowed = config.sync.reorgMaxDepth - (await this.storedAbove(lastHeight));
     let forkHeight = lastHeight;
     let traversed = 0;
     let forkPointFound = false;
-    while (forkHeight > 0 && traversed < config.sync.reorgMaxDepth) {
+    while (forkHeight > 0 && traversed < allowed) {
       forkHeight--;
       traversed++;
       const block = await Block.findOne({ height: forkHeight }).lean();
@@ -82,6 +84,44 @@ export class ReorgHandler {
     logger.warn(`Fork point: height ${forkHeight}. Rolling back...`);
     await this.rollbackToHeight(forkHeight);
     return forkHeight;
+  }
+
+  /**
+   * Whether a block of the node can be written over what is stored: it stands on the stored block below it, and
+   * nothing of another block is stored at its height. The node may go over to another chain at any moment, also
+   * between two blocks of one run, and a block that was only half written has left transactions behind.
+   */
+  async fits(block: { hash: string; height: number; previousblockhash?: string }): Promise<boolean> {
+    const { hash, height, previousblockhash } = block;
+    const below = await Block.findOne({ height: height - 1 }).select({ hash: 1 }).lean<{ hash: string }>();
+    if (below && previousblockhash && below.hash !== previousblockhash) return false;
+    if (await Block.exists({ height, hash: { $ne: hash } })) return false;
+    return !(await Transaction.exists({ blockheight: height, blockhash: { $ne: hash } }));
+  }
+
+  /**
+   * For a block that does not fit: deletes what is stored of the chain the node has left, from the last common
+   * block on, and returns the height of that block.
+   */
+  async leaveOldChain(height: number): Promise<number> {
+    const below = height - 1;
+    if (await Block.exists({ height: below })) {
+      const kept = await this.checkForReorg(below);
+      if (kept !== below) return kept;
+    }
+    // The block below is common to both chains: only what is stored from this height on has to go.
+    if ((await this.storedAbove(below)) > config.sync.reorgMaxDepth) {
+      throw new Error(`Reorg depth exceeded configured limit (${config.sync.reorgMaxDepth}). Manual intervention required.`);
+    }
+    logger.warn(`What is stored from height ${height} on is not on the node's chain. Rolling back...`);
+    await this.rollbackToHeight(below);
+    return below;
+  }
+
+  /** How many heights above this one are stored. */
+  private async storedAbove(height: number): Promise<number> {
+    const top = await Block.findOne({}).sort({ height: -1 }).select({ height: 1, hash: 1 }).lean<{ height: number }>();
+    return top ? Math.max(0, top.height - height) : 0;
   }
 
   private async rollbackToHeight(height: number): Promise<void> {

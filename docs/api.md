@@ -395,7 +395,8 @@ own (`address_transfers`), which MongoDB builds when the server first starts wit
 ### Blocks that were replaced
 
 The daemon can replace the last blocks of the chain by others (a chain reorganization). The explorer then
-removes the old blocks and reads the new ones:
+removes the old blocks and reads the new ones, also when this happens while it is reading, or after a block that it
+had only half stored:
 
 - A block or transaction that is not in the chain any more answers `404` when asked for by its hash. Lists,
   totals and confirmations are those of the new chain. The server does not repeat an answer from before, not

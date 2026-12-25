@@ -343,6 +343,47 @@ has replaced in the same way; those come with their old block and are not shown 
 one does not find a transaction once a block holds it: until the explorer has read that block, a transaction
 that was followed while it waited is `left-mempool`, and any other is answered with `404`.
 
+### Special transactions
+
+`GET /api/tx/{txid}` says what a special transaction does. `txType` is DeFCoN Core's number for its type (0 is
+an ordinary transaction), and `special` has the public fields of these types, told apart by `kind`. (The
+`txType` of `GET /api/v1/txs/latest` is another one: a word for the list, such as `normal`.)
+
+| `txType` | `kind` | Fields besides `kind` |
+|---|---|---|
+| 1 | `register` | `proTxHash`, `service`, `collateral` (`txid`, `vout`), `operatorKey` (left out where it was not kept yet), `ownerAddress`, `votingAddress`, `payoutAddress`, `operatorReward` (percent of each payout) |
+| 2 | `update-service` | `proTxHash`, `service`, `operatorPayoutAddress` |
+| 3 | `update-registrar` | `proTxHash`, `operatorKey`, `votingAddress`, `payoutAddress`; all are named, also those that stay the same |
+| 4 | `revoke` | `proTxHash`, `reason` (`not-given`, `end-of-service`, `compromised-keys`, `change-of-keys`) |
+| 5 | `coinbase` | `height`, `chainLockHeight` (the block of the ChainLock it carries) |
+| 6 | `quorum-commitment` | `quorumType`, `quorumHash` (the block its members were chosen at), `members`, `validMembers`, `signers` |
+
+`proTxHash` names the masternode. A field is `null` when the transaction does not name it. A quorum commitment
+with 0 `validMembers` and 0 `signers` is an empty one: the quorum's key was not ready for that block, and a later
+block can still bring it. `special` is left out for an ordinary transaction, for any other type, and when the
+daemon's answer cannot be read. Transaction lists carry neither field.
+
+Both are stored with each new block. A transaction that was indexed before that is read from the daemon when it
+is opened: once, then kept in memory, at most four at a time. The request waits up to two seconds for it. Without
+an answer both fields are left out, and that transaction is asked for again after a minute at the earliest.
+
+### The history of a masternode
+
+`GET /api/v1/masternodes/:id/history` (`:id` is the proTxHash or the collateral `txid-index`) lists what the
+chain's transactions did to one masternode:
+
+- `registration`: the transaction that registered it, with its block, time and settings. `special` is `null` while
+  the settings cannot be read, and `height` and `time` when not even the block is known.
+- `changes`: its service updates, registration updates and revocations, newest first, at most 200, each with the
+  `special` fields above. A registration update names all three settings every time; which of them changed shows
+  against the one before it.
+- `recordedFromHeight`: every change since this block is in the list. It is the first block the explorer stored with
+  the types of its transactions or, with more than 200 changes, the one after the oldest change in the list; `null`
+  while there is none. A change between the registration and that block may be missing.
+
+Status changes, bans and recoveries are not transactions about the masternode. They stay in
+`GET /api/v1/masternodes/:id/events`; the masternode's page shows both together.
+
 ## Realtime WebSocket
 
 - local: `ws://127.0.0.1:3001/ws`

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { IPendingTransaction, TxLiveContract } from '@defcon/shared';
+import { readSpecialTx } from '../domain/transactions/specialTx';
 import { Transaction } from '../models/Transaction';
 import { normalizeTransactionAmounts, satToString, coinAmount, type SatLike } from '../utils/amounts';
 import { logger } from '../utils/logger';
@@ -498,6 +499,7 @@ export class TxWatchService {
 
     return {
       ...amounts,
+      ...readSpecialTx(raw),
       version: raw.version,
       size: raw.size,
       locktime: raw.locktime,

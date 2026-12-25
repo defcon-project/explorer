@@ -29,6 +29,8 @@ export interface RpcVout {
 export interface RpcTransaction {
   txid: string;
   version: number;
+  /** 0 for an ordinary transaction; a special one comes with its payload in a field of its own (domain/transactions/specialTx.ts). */
+  type?: number;
   size: number;
   locktime: number;
   vin: RpcVin[];

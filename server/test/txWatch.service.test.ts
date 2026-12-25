@@ -249,6 +249,13 @@ describe('following transactions that wait for a block', () => {
       expect(published).toEqual([txid(1)]);
     });
 
+    it('says what a special transaction does before a block holds it', async () => {
+      const waiting = { ...rawTx(txid(1)), version: 3, type: 4, proUpRevTx: { version: 2, proTxHash: txid(0xabc), reason: 1, inputsHash: txid(0) } };
+      node.override.set('getrawtransaction', () => waiting);
+
+      expect(pending(await view(txid(1)))).toMatchObject({ txType: 4, special: { kind: 'revoke', proTxHash: txid(0xabc), reason: 'end-of-service' } });
+    });
+
     it('does not take a transaction the node gave under another id', async () => {
       node.override.set('getrawtransaction', () => rawTx(txid(2)));
 

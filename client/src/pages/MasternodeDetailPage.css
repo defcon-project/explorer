@@ -1,4 +1,4 @@
-/* One masternode: identity, addresses and placement cards, then its PoSe history. */
+/* One masternode: identity, addresses and placement cards, then its history. */
 
 .mnd-header-meta {
   display: flex;
@@ -87,6 +87,15 @@
 .mnd-code {
   margin-left: 0.45rem;
   font-size: 0.76rem;
+}
+
+/* What an event set or named, one under the other. */
+.mnd-detail {
+  display: block;
+}
+
+.mnd-detail + .mnd-detail {
+  margin-top: 0.2rem;
 }
 
 /* A pasted value that is not a proTxHash can be long and unbroken: let it wrap. */

@@ -1,0 +1,104 @@
+/* What the blocks paid to one masternode: the sum, a column for each day, and the list. */
+
+.mnp-card {
+  margin-bottom: 1rem;
+}
+
+.mnp-header,
+.mnp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.mnp-header {
+  justify-content: space-between;
+}
+
+.mnp-controls .btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mnp-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+  margin: 0 0 1rem;
+}
+
+.mnp-totals dt {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.mnp-totals dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mnp-chart {
+  margin-bottom: 1rem;
+}
+
+.mnp-readout {
+  margin: 0 0 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mnp-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--mnp-days), minmax(0, 1fr));
+  height: 88px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The whole height of a day answers the pointer, not only its column. */
+.mnp-day {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 clamp(0px, 8%, 1px);
+}
+
+.mnp-day:hover {
+  background: var(--surface-muted);
+}
+
+.mnp-column {
+  width: 100%;
+  max-width: 24px;
+  height: calc(var(--mnp-share) * 100%);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+
+.mnp-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.3rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mnp-share-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 768px) {
+  /* Touch targets of at least 40 px on phones. */
+  .mnp-controls .btn {
+    min-height: 40px;
+  }
+}

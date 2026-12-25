@@ -248,6 +248,31 @@ amount under it. The API is unchanged: `totalValueOut` is still the sum of all o
 is in `vout`. When an output's amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and
 the other lists and pages still show the sum of all outputs.
 
+### What a masternode was paid
+
+`GET /api/v1/masternodes/:id/payouts?days=7|30|90` (30 without `days`; `:id` is the proTxHash or the collateral
+`txid-index`) lists the blocks that paid one masternode in the last days, newest first, with the exact amount and
+its outputs: two when the operator has a share. `total` adds them up. `&format=csv` gives the same as a file, one
+line per output, with the time in UTC and the amount in DFCN with eight decimals. When payouts of the period are
+missing, the last lines of the file say which: those from before the record, those of the newest blocks when the
+record has fallen behind, and those of blocks whose masternode is not known (all three are explained below).
+
+The chain shows a payment to an address, and many masternodes can share one. Which masternode a block paid comes
+from DeFCoN Core (`masternode payments`, v23.1.1), asked once for each new block. It is kept only when the block's
+coinbase has every output Core names, by script and exact amount, and no output counts twice.
+
+- `from` and `to` are the start and the end of the period, in Unix seconds by the server's clock.
+- `recorded` names the blocks this is known for. The record starts with the newest block when the server first runs
+  with this feature, and grows with the chain. Older blocks are not in it. `blocksBehind` counts the newest blocks
+  that are not in it yet.
+- Core needs its transaction index (`txindex=1`) to answer for a block with ordinary transactions. While the index is
+  missing or still being built, the record waits at the first such block, tries again every five minutes and writes a
+  warning to the server's log.
+- `unassigned` is what the masternode's present payout address got in the period from blocks whose masternode is not
+  known: those before the record, and those where the two sources did not agree. `sharedBy` is how many masternodes
+  name that address today. With more than one, the sum is not this masternode's.
+- The payments of blocks that were replaced are removed with the blocks.
+
 ### Outputs of several addresses
 
 A multisig output can belong to several addresses. The chain held none when this was written (2026-12-15), but

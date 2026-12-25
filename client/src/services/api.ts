@@ -386,6 +386,10 @@ export function banArchiveDownloadUrl(format: 'csv' | 'json'): string {
   return `${API_BASE}/api/v1/masternodes/ban-archive/download?format=${format}`;
 }
 
+export function masternodePayoutsCsvUrl(proTxHash: string, days: string): string {
+  return `${API_BASE}/api/v1/masternodes/${encodeURIComponent(proTxHash)}/payouts?days=${days}&format=csv`;
+}
+
 export async function fetchNodeInventory() {
   const { data } = await api.get<ApiEnvelope<NodeInventoryView>>('/v1/node-inventory');
   return data.data;

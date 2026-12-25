@@ -4,6 +4,7 @@ export * from './txLive';
 export * from './specialTx';
 export * from './masternodeHistory';
 export * from './masternodes';
+export * from './masternodePayouts';
 export * from './nodeMonitoring';
 export * from './pose';
 export * from './poseTelemetry';

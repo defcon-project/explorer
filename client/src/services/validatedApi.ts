@@ -4,6 +4,7 @@ import {
   dnsSeederNodesApiResponseSchema,
   masternodeDetailApiResponseSchema,
   masternodeNodeEventsApiResponseSchema,
+  masternodePayoutsApiResponseSchema,
 } from '@defcon/shared';
 import type { BanAttributionQuery, BanAttributionProof } from '@defcon/shared/dist/contracts';
 import { masternodeHistoryApiResponseSchema } from '@defcon/shared';
@@ -62,6 +63,14 @@ export async function fetchMasternodeDetail(proTxHash: string) {
     if (isNotFoundError(error)) return null;
     throw error;
   }
+}
+
+/** What the blocks of the last `days` days paid to one masternode. The answer must name the same registration. */
+export async function fetchMasternodePayouts(proTxHash: string, days: string) {
+  const { data } = await api.get(`/v1/masternodes/${encodeURIComponent(proTxHash)}/payouts`, { params: { days } });
+  const payouts = masternodePayoutsApiResponseSchema.parse(data).data;
+  if (payouts.proTxHash !== proTxHash.toLowerCase() || String(payouts.days) !== days) throw new Error('Payouts of another masternode or period');
+  return payouts;
 }
 
 /**

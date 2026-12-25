@@ -240,6 +240,26 @@ period that makes no sense answers `400`. A filtered list may have to look at ev
 it allows 120 requests a minute for each visitor. What an address received and sent is read from an index of its
 own (`address_transfers`), which MongoDB builds when the server first starts with this version.
 
+### The transactions of an address as a file
+
+`GET /api/v1/address/{address}/export.csv` gives the same transactions as a CSV file, with the same `kind`, `from` and
+`to`. "Download CSV" on the address page is this file, with the filters of the page.
+
+| Column | Meaning |
+|---|---|
+| `time_utc` | the time of the block, such as `2026-12-24T12:00:00.000Z` |
+| `block`, `txid`, `kind` | the block's height, the transaction, and its kind as in the filter above |
+| `received_dfcn` | what the transaction paid the address |
+| `sent_dfcn` | what the address put into it |
+| `net_dfcn` | the difference: what the balance changed by. For a stake of this address alone, what the stake earned |
+
+- Amounts are exact, with eight decimals. An amount the explorer does not know is an empty cell.
+- The lines are newest first, at most 10 000. When more transactions match, the header `X-Truncated` is `true` and the
+  last line says so; `X-Total-Count` always has the whole number. Shorter periods give the others.
+- Without a filter, and with nothing left out, the `net_dfcn` add up to the balance the explorer gives for the address.
+- The file is built for each request and never cached. A visitor can ask for ten a minute. A download that breaks off
+  is not complete: the connection is cut, so programs report an error.
+
 ### Blocks that were replaced
 
 The daemon can replace the last blocks of the chain by others (a chain reorganization). The explorer then

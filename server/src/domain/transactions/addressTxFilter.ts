@@ -40,7 +40,7 @@ export const addressTxFilterSchema = z
   .refine(({ from, to }) => from === undefined || to === undefined || from <= to, { message: 'from must not be after to' });
 
 export type AddressTxFilter = z.infer<typeof addressTxFilterSchema>;
-type AddressTxKind = z.infer<typeof kindSchema>;
+export type AddressTxKind = z.infer<typeof kindSchema>;
 
 const sumOf = (list: '$vin' | '$vout', isOwn: Record<string, unknown>) => ({
   $sum: { $map: { input: { $filter: { input: list, as: 'item', cond: isOwn } }, as: 'item', in: '$$item.valueSat' } },
@@ -83,4 +83,14 @@ export function addressTxQuery(address: string, filter: AddressTxFilter, indexed
   // MongoDB would try every other index on them first. What it received and sent has an index of its own.
   const hinted = indexed && conditions && filter.kind !== 'received' && filter.kind !== 'sent';
   return { query: conditions ? { $and: [own, conditions] } : own, options: hinted ? { hint: ADDRESS_TX_INDEX } : {} };
+}
+
+/** The kind of a transaction that has been read, by the same rule; the amounts are the address's own. */
+export function addressTxKind(
+  tx: { isCoinbase?: boolean; vout?: Array<{ scriptPubKey?: { hex?: string } | null } | null> | null },
+  { spent, putIn, gotBack }: { spent: boolean; putIn: bigint; gotBack: bigint }
+): AddressTxKind {
+  if (tx.isCoinbase === true) return 'reward';
+  if (!tx.vout?.[0]?.scriptPubKey?.hex) return 'stake';
+  return !spent || gotBack > putIn ? 'received' : 'sent';
 }

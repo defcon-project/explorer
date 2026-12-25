@@ -7,7 +7,7 @@ import {
   HiOutlineDocumentText,
   HiOutlineWallet,
 } from 'react-icons/hi2';
-import { fetchAddress, fetchAddressTxs } from '../../services/api';
+import { addressTxsCsvUrl, fetchAddress, fetchAddressTxs } from '../../services/api';
 import type { TxView } from '../../types/api';
 import { formatCoin, formatNumber } from '../../utils/formatters';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
@@ -132,7 +132,8 @@ export default function AddressFlow({ address }: { address: string }) {
         <AddressTxFilters
           filter={filter}
           onChange={(next) => setParams(writeTxFilter(params, next), { replace: true })}
-          found={filtered ? listed : null}
+          listed={listed}
+          csvUrl={addressTxsCsvUrl(address, filter)}
         />
 
         {txList.staleSince != null && <RefreshFailedNote since={txList.staleSince} />}

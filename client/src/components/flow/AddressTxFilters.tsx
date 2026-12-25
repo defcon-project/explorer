@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { ADDRESS_CSV_MAX_ROWS } from '@defcon/shared';
+import { HiOutlineArrowDownTray } from 'react-icons/hi2';
 import { formatNumber } from '../../utils/formatters';
 import FilterChips, { type FilterChipOption } from '../ui/FilterChips';
 import { FIRST_DAY, isDay, isFiltered, type AddressTxFilter, type TxKindFilter } from './addressTxFilter';
@@ -16,7 +18,7 @@ const TYPING_PAUSE_MS = 500;
 
 function DayField({ label, day, onChange }: { label: string; day: string; onChange: (day: string) => void }) {
   const [typed, setTyped] = useState(day);
-  // A change from outside, such as "Clear filters" or the browser's Back, replaces what is typed.
+  // A change from outside, such as the browser's Back, replaces what is typed.
   const [shown, setShown] = useState(day);
   if (day !== shown) {
     setShown(day);
@@ -56,12 +58,21 @@ function DayField({ label, day, onChange }: { label: string; day: string; onChan
 interface AddressTxFiltersProps {
   filter: AddressTxFilter;
   onChange: (filter: AddressTxFilter) => void;
-  /** How many transactions match; null without a filter and while that is not known. */
-  found: number | null;
+  /** How many transactions are listed, on all pages together; null while that is not known. */
+  listed: number | null;
+  /** Where the listed transactions can be downloaded as a file. */
+  csvUrl: string;
 }
 
 /** What the transaction list of an address shows: one kind of transaction, and the days they are of. */
-export default function AddressTxFilters({ filter, onChange, found }: AddressTxFiltersProps) {
+export default function AddressTxFilters({ filter, onChange, listed, csvUrl }: AddressTxFiltersProps) {
+  const found = isFiltered(filter) ? listed : null;
+  // Clearing starts the date fields anew: a day typed a moment before is dropped too, instead of coming back.
+  const [cleared, setCleared] = useState(0);
+  const clear = () => {
+    setCleared(cleared + 1);
+    onChange({});
+  };
   return (
     <div className="address-tx-filters">
       <FilterChips
@@ -71,12 +82,12 @@ export default function AddressTxFilters({ filter, onChange, found }: AddressTxF
         label="Kind of transaction"
       />
       <div className="address-tx-days" role="group" aria-label="Days, in UTC">
-        <DayField label="From" day={filter.from ?? ''} onChange={(from) => onChange({ ...filter, from })} />
-        <DayField label="To" day={filter.to ?? ''} onChange={(to) => onChange({ ...filter, to })} />
+        <DayField key={`from-${cleared}`} label="From" day={filter.from ?? ''} onChange={(from) => onChange({ ...filter, from })} />
+        <DayField key={`to-${cleared}`} label="To" day={filter.to ?? ''} onChange={(to) => onChange({ ...filter, to })} />
         <span className="address-tx-days-zone">UTC</span>
       </div>
       {isFiltered(filter) && (
-        <button type="button" className="btn btn-sm btn-secondary" onClick={() => onChange({})}>
+        <button type="button" className="btn btn-sm btn-secondary" onClick={clear}>
           Clear filters
         </button>
       )}
@@ -84,6 +95,11 @@ export default function AddressTxFilters({ filter, onChange, found }: AddressTxF
       <span className="address-tx-found" role="status">
         {found != null ? `${formatNumber(found)} matching transaction${found === 1 ? '' : 's'}` : ''}
       </span>
+      {listed != null && listed > 0 && (
+        <a className="btn btn-sm btn-secondary address-tx-csv" href={csvUrl} download>
+          <HiOutlineArrowDownTray aria-hidden="true" /> Download CSV{listed > ADDRESS_CSV_MAX_ROWS && ` (newest ${formatNumber(ADDRESS_CSV_MAX_ROWS)})`}
+        </a>
+      )}
       {filter.kind === 'reward' && (
         <p className="address-tx-hint">Block rewards paid to this address, such as masternode payments. What a stake earned is listed with the stakes.</p>
       )}

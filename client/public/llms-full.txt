@@ -121,6 +121,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/market/history
 - /api/v1/address/:address/graph?depth=2&maxNodes=120&maxEdges=700
 - /api/v1/address/:address/rewards
+- /api/v1/address/:address/export.csv?kind=&from=&to= (the transactions of an address as a CSV file, at most 10,000)
 - /api/v1/rewards/current
 - /api/v1/network/health
 - /api/v1/masternodes/health

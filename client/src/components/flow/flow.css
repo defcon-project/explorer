@@ -241,6 +241,15 @@
   display: none;
 }
 
+.address-tx-csv {
+  margin-left: auto;
+}
+
+.address-tx-csv svg {
+  width: 16px;
+  height: 16px;
+}
+
 .address-tx-hint {
   flex-basis: 100%;
   margin: 0;
@@ -252,6 +261,10 @@
 @media (max-width: 520px) {
   .address-tx-day > span {
     min-width: 2.4rem;
+  }
+
+  .address-tx-csv {
+    margin-left: 0;
   }
 }
 

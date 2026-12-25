@@ -1,10 +1,18 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Router, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { COIN } from '@defcon/shared';
+import { config } from '../../config';
+import { addressTxFilterSchema } from '../../domain/transactions/addressTxFilter';
 import { Address } from '../../models/Address';
 import { Transaction } from '../../models/Transaction';
 import { withCachePolicy } from '../../middleware/cachePolicy';
+import { addressCsv } from '../../services/addressCsv.service';
 import { createChainCache } from '../../utils/chainCache';
+import { logger } from '../../utils/logger';
+import { resolveRequestIp } from '../../utils/requestIp';
 import type { SatLike } from '../../utils/amounts';
 import { satToBigInt, satToCoin } from '../../utils/amounts';
 import { exactSat, stakerOf, type RoleTx } from '../../utils/blockRoles';
@@ -547,6 +555,43 @@ router.get('/:address/rewards', withCachePolicy('short'), async (req: Request, r
     return res.json(payload);
   } catch (error) {
     sendInternalError(res, 'Failed to fetch address rewards', error);
+  }
+});
+
+// One file reads as much as five hundred pages of the list, so a visitor gets fewer of them.
+const csvLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: false,
+  legacyHeaders: false,
+  keyGenerator: (req) => resolveRequestIp(req, config.rateLimit.ipHeaders),
+});
+
+router.get('/:address/export.csv', csvLimiter, withCachePolicy('no-store'), async (req: Request, res: Response) => {
+  const paramParsed = addressParamSchema.safeParse(req.params);
+  if (!paramParsed.success) {
+    return sendValidationError(res, firstValidationIssueMessage(paramParsed.error));
+  }
+  const filterParsed = addressTxFilterSchema.safeParse({ kind: req.query.kind, from: req.query.from, to: req.query.to });
+  if (!filterParsed.success) {
+    return sendValidationError(res, firstValidationIssueMessage(filterParsed.error));
+  }
+  const { address } = paramParsed.data;
+  const { kind, from, to } = filterParsed.data;
+  const day = (time: number) => new Date(time * 1000).toISOString().slice(0, 10);
+  try {
+    const { total, truncated, chunks } = await addressCsv(address, filterParsed.data);
+    const name = ['defcon', address, kind, from !== undefined && `from-${day(from)}`, to !== undefined && `to-${day(to)}`].filter(Boolean).join('-');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}.csv"`);
+    res.setHeader('X-Total-Count', String(total));
+    res.setHeader('X-Truncated', String(truncated));
+    await pipeline(Readable.from(chunks), res);
+  } catch (error) {
+    if (!res.headersSent) return sendInternalError(res, 'Failed to export the transactions', error);
+    // The answer has begun: the pipeline has cut the connection, so that a part is not taken for the
+    // whole. A visitor who stopped the download is no error.
+    if ((error as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') logger.error(`The transactions of ${address} could not be exported in full:`, error);
   }
 });
 

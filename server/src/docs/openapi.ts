@@ -650,6 +650,33 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/address/{address}/export.csv': {
+      get: {
+        tags: ['V1', 'Addresses'],
+        summary: 'Address transactions as a CSV file',
+        description:
+          'One line for each transaction, newest first, at most 10 000: UTC time, block, txid, kind, and what the address received, sent and gained or lost in DFCN. ' +
+          'With more, X-Truncated is true and the last line says so. Ten files a minute. See docs/api.md, "The transactions of an address as a file".',
+        parameters: [
+          { $ref: '#/components/parameters/Address' },
+          { name: 'kind', in: 'query', description: 'Only transactions of this kind', schema: { type: 'string', enum: ['received', 'sent', 'stake', 'reward'] } },
+          { name: 'from', in: 'query', description: 'First day of the period, in UTC', schema: { type: 'string', format: 'date' } },
+          { name: 'to', in: 'query', description: 'Last day of the period, in UTC; the whole day belongs to it', schema: { type: 'string', format: 'date' } },
+        ],
+        responses: {
+          200: {
+            description: 'The file (attachment)',
+            headers: {
+              'X-Total-Count': { description: 'How many transactions match', schema: { type: 'integer' } },
+              'X-Truncated': { description: 'Whether some of them are not in the file', schema: { type: 'boolean' } },
+            },
+            content: { 'text/csv': { schema: { type: 'string' } } },
+          },
+          400: OpenApiResponses.badRequest,
+          500: OpenApiResponses.internalError,
+        },
+      },
+    },
     '/api/v1/address/{address}/rewards': {
       get: {
         tags: ['V1'],

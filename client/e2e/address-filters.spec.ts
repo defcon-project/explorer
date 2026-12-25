@@ -227,12 +227,50 @@ test('a date is taken over once it is whole, not after each key @smoke', async (
   expect(search(page)).toBe('?from=2026-11-01');
 });
 
+test('clearing the filters also takes back a date that was typed a moment before @smoke', async ({ page }) => {
+  const { asked } = await open(page, '?kind=stake');
+  await expect(found(page)).toHaveText('45 matching transactions');
+  await day(page, 'To').fill('2026-12-24');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(day(page, 'To')).toHaveValue('');
+  // Longer than the pause after typing: the date does not come back.
+  await page.waitForTimeout(800);
+  await expect(day(page, 'To')).toHaveValue('');
+  expect(search(page)).toBe('');
+  expect(asked.at(-1)).toEqual({ page: '1' });
+});
+
+test('the listed transactions can be downloaded as a file, with the same filter @smoke', async ({ page }) => {
+  const file = page.getByRole('link', { name: /Download CSV/ });
+  const path = `/api/v1/address/${ADDRESS}/export.csv`;
+  await open(page, '', ({ kind: asked }) => (asked === 'stake' ? 10_001 : asked === 'sent' ? 10_000 : asked === 'reward' ? 0 : TOTAL));
+  await expect(file).toHaveAttribute('href', path);
+  await expect(file).toHaveAttribute('download', '');
+
+  await kind(page, 'Sent').click();
+  await day(page, 'From').fill('2026-12-01');
+  await expect(file).toHaveAttribute('href', `${path}?kind=sent&from=2026-12-01`);
+  await expect(file).toHaveText('Download CSV');
+  // A file holds 10,000 lines: the link says so before the download, not only the file after it.
+  await kind(page, 'Stakes').click();
+  await expect(file).toHaveText('Download CSV (newest 10,000)');
+  await kind(page, 'Rewards').click();
+  await expect(found(page)).toHaveText('0 matching transactions');
+  await expect(file).toHaveCount(0);
+
+  // The browser saves the answer and stays on the page.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), file.click()]);
+  expect(new URL(download.url()).pathname).toBe(path);
+  await expect(rows(page)).toHaveCount(PAGE_SIZE);
+});
+
 test('the filters fit the page, on a phone too @smoke', async ({ page }) => {
   await open(page, '?kind=received&from=2026-11-01&to=2026-11-30');
   await expect(found(page)).toHaveText('45 matching transactions');
   const problems = await page.locator('.address-tx-filters').evaluate((bar) => {
     const card = bar.closest('.card')!.getBoundingClientRect();
-    const parts = Array.from(bar.querySelectorAll('button, input, .address-tx-found, .address-tx-days-zone'), (part) => part.getBoundingClientRect());
+    const parts = Array.from(bar.querySelectorAll('button, input, a, .address-tx-found, .address-tx-days-zone'), (part) => part.getBoundingClientRect());
     const outside = parts.filter((part) => part.left < card.left || part.right > card.right).length;
     const overlapping = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length;
     return { outside, overlapping };

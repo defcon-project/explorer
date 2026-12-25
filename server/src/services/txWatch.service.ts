@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { IPendingTransaction, TxLiveContract } from '@defcon/shared';
+import { readSpecialTx } from '../domain/transactions/specialTx';
 import { Transaction } from '../models/Transaction';
 import { normalizeTransactionAmounts, satToString, coinAmount, type SatLike } from '../utils/amounts';
 import { logger } from '../utils/logger';
@@ -81,7 +82,8 @@ const rawTxSchema = z.object({
   }).passthrough()),
   vout: z.array(z.object({
     value: z.number().optional(),
-    valueSat: z.number().optional(),
+    // Text when a JavaScript number cannot hold the amount (`rpc.service.ts`).
+    valueSat: z.union([z.number(), z.string().regex(/^\d+$/)]).optional(),
     n: z.number().int().nonnegative(),
     scriptPubKey: script,
   }).passthrough()),
@@ -497,6 +499,7 @@ export class TxWatchService {
 
     return {
       ...amounts,
+      ...readSpecialTx(raw),
       version: raw.version,
       size: raw.size,
       locktime: raw.locktime,

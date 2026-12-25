@@ -90,6 +90,12 @@ Versioned namespace:
 - `/api/v1/network-noise/summary` (public) and `/api/v1/network-noise/ingest` (per-node bearer token)
 - `/api/v1/migration/*`
 
+### Amounts
+
+A field whose name ends in `Sat` holds whole satoshis as a string and is exact. The same name without it
+holds DFCN as a JSON number, and above 90,071,992.54740991 DFCN (2^53 - 1 satoshis) its last digit can be
+off, so calculate with the `Sat` field. `/api/ai/*` names its amounts differently (see below).
+
 ### Masternode and stake parts of the block reward
 
 `/api/v1/blocks/latest` (`rewardSplit`), `/api/v1/rewards/current` and the stake reward in
@@ -102,6 +108,36 @@ does not report it, the last reported height stays in use, and before the first 
 built into Core v23.1.1, block 191 232. `INITIAL_REWARD` in `/api/coin` stays the payment before
 v23.1. The web pages take the masternode payment from `/api/stats` only: while it has no block
 reward to report (`blockReward` is 0), they show no payment and no income estimate.
+
+### When a masternode is paid
+
+DeFCoN Core pays one masternode per block, in a fixed order: of those not banned, the one whose last
+payment is the lowest block. A masternode that came back from a PoSe ban counts from its return when that is
+later, and one that was never paid from its registration. `GET /api/v1/masternodes/payment-queue` gives
+that order for the whole list, rebuilt from the daemon's `protx list` at the explorer's newest block. The
+daemon is asked once per block, whatever the number of visitors.
+
+- `height`, `blockTime`: the block the order belongs to, and its time. While the daemon does not answer, the
+  last order stands in for up to 30 minutes: `height` then stays behind the explorer's newest block, and the
+  pages say so. `reward` is what the next block pays, and `queueLength` how many masternodes are in line.
+- Each of `entries` has the `proTxHash`, `lastPaidHeight` (0: never paid; null: not known), `lastPaidAt`
+  and `nextHeight`, the block that will pay it. The first in line is paid by block `height + 1`.
+- `state` is `queued`, `banned`, `suspended` (its reward is withheld) or `unknown`. Only a queued
+  masternode has a `nextHeight`. If one masternode in line cannot be placed, because the daemon left out a
+  value or it is of a type with a rule of its own, every one in line is `unknown` and `queueLength` is null.
+
+The block holds until the list changes: a ban ahead of a masternode brings it one block forward, and a new one,
+or one back from a PoSe ban, joins at the end. Checked on 2026-12-23 against the last 500 blocks: from one block to a whole
+round of 182 ahead, all 3 812 predictions named the masternode that was paid. No masternode was banned or
+came back in that time. The clock is less certain. The pages expect a block every 150 seconds and show a
+window around the time, from 6 minutes before to 9 after for the next block, up to 20 before and 30 after
+for a far one; over the last 6 000 blocks the real time was inside it in 93 to 98 of 100 cases, depending on
+the distance. The times on the pages are in the visitor's own zone, which the browser knows; the server
+never learns it.
+
+`GET /api/v1/masternodes/:id` takes `queuePosition` and `nextPayoutEta` (seconds from now) from the same
+order, counted from the explorer's newest block. Both are null when the place is not known, or not known
+within two seconds. Before, they followed the order of registration, which is not how the network pays.
 
 ### The last 24 hours in `/api/stats`
 
@@ -331,6 +367,47 @@ again every minute while it is followed. A node with a transaction index finds t
 has replaced in the same way; those come with their old block and are not shown as waiting. A node without
 one does not find a transaction once a block holds it: until the explorer has read that block, a transaction
 that was followed while it waited is `left-mempool`, and any other is answered with `404`.
+
+### Special transactions
+
+`GET /api/tx/{txid}` says what a special transaction does. `txType` is DeFCoN Core's number for its type (0 is
+an ordinary transaction), and `special` has the public fields of these types, told apart by `kind`. (The
+`txType` of `GET /api/v1/txs/latest` is another one: a word for the list, such as `normal`.)
+
+| `txType` | `kind` | Fields besides `kind` |
+|---|---|---|
+| 1 | `register` | `proTxHash`, `service`, `collateral` (`txid`, `vout`), `operatorKey` (left out where it was not kept yet), `ownerAddress`, `votingAddress`, `payoutAddress`, `operatorReward` (percent of each payout) |
+| 2 | `update-service` | `proTxHash`, `service`, `operatorPayoutAddress` |
+| 3 | `update-registrar` | `proTxHash`, `operatorKey`, `votingAddress`, `payoutAddress`; all are named, also those that stay the same |
+| 4 | `revoke` | `proTxHash`, `reason` (`not-given`, `end-of-service`, `compromised-keys`, `change-of-keys`) |
+| 5 | `coinbase` | `height`, `chainLockHeight` (the block of the ChainLock it carries) |
+| 6 | `quorum-commitment` | `quorumType`, `quorumHash` (the block its members were chosen at), `members`, `validMembers`, `signers` |
+
+`proTxHash` names the masternode. A field is `null` when the transaction does not name it. A quorum commitment
+with 0 `validMembers` and 0 `signers` is an empty one: the quorum's key was not ready for that block, and a later
+block can still bring it. `special` is left out for an ordinary transaction, for any other type, and when the
+daemon's answer cannot be read. Transaction lists carry neither field.
+
+Both are stored with each new block. A transaction that was indexed before that is read from the daemon when it
+is opened: once, then kept in memory, at most four at a time. The request waits up to two seconds for it. Without
+an answer both fields are left out, and that transaction is asked for again after a minute at the earliest.
+
+### The history of a masternode
+
+`GET /api/v1/masternodes/:id/history` (`:id` is the proTxHash or the collateral `txid-index`) lists what the
+chain's transactions did to one masternode:
+
+- `registration`: the transaction that registered it, with its block, time and settings. `special` is `null` while
+  the settings cannot be read, and `height` and `time` when not even the block is known.
+- `changes`: its service updates, registration updates and revocations, newest first, at most 200, each with the
+  `special` fields above. A registration update names all three settings every time; which of them changed shows
+  against the one before it.
+- `recordedFromHeight`: every change since this block is in the list. It is the first block the explorer stored with
+  the types of its transactions or, with more than 200 changes, the one after the oldest change in the list; `null`
+  while there is none. A change between the registration and that block may be missing.
+
+Status changes, bans and recoveries are not transactions about the masternode. They stay in
+`GET /api/v1/masternodes/:id/events`; the masternode's page shows both together.
 
 ## Realtime WebSocket
 

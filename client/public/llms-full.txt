@@ -124,7 +124,9 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/v1/rewards/current
 - /api/v1/network/health
 - /api/v1/masternodes/health
+- /api/v1/masternodes/:proTxHash/history (the registration of one masternode and what transactions changed since)
 - /api/v1/masternodes/events
+- /api/v1/masternodes/payment-queue (when each masternode was paid last, and which block pays it next)
 - /api/v1/masternodes/bans/stats
 - /api/v1/masternodes/bans/export?format=ndjson|csv|json
 - /api/v1/masternodes/bans/schema

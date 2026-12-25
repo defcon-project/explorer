@@ -1,5 +1,6 @@
 export * from './types';
 export * from './constants';
+export { expectedBlockTimeMs } from './blockTime';
 export { banAttributionApiResponseSchema } from './contracts/banAttribution';
 export { poseObservedEventsApiResponseSchema } from './contracts/poseTelemetry';
 export { dnsSeederNodesApiResponseSchema } from './contracts/dnsSeeder';
@@ -9,6 +10,9 @@ export type { MasternodePayoutContract, MasternodePayoutsContract } from './cont
 export type { DnsSeederNodeContract, DnsSeederNodesApiResponse } from './contracts/dnsSeeder';
 export type { ChainLockSummaryContract } from './contracts/chainLock';
 export type { TxLiveContract } from './contracts/txLive';
+export type { SpecialTxContract } from './contracts/specialTx';
+export { masternodeHistoryApiResponseSchema } from './contracts/masternodeHistory';
+export type { MasternodeHistoryContract } from './contracts/masternodeHistory';
 export type {
   ActiveMasternodeVersionsContract,
   SearchApiResponse,
@@ -26,6 +30,8 @@ export type {
   MasternodeNodeContract,
   MasternodeNodesApiResponse,
   MasternodeNodesContract,
+  MasternodePaymentEntryContract,
+  MasternodePaymentQueueContract,
   MasternodePayloadContract,
   MasternodeProviderContract,
   MasternodeSummaryApiResponse,

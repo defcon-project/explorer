@@ -253,7 +253,8 @@ export const openApiDocument: OpenApiDocument = {
         tags: ['Transactions'],
         summary: 'Single transaction by txid',
         description:
-          'A transaction in a block, or one that waits for a block: the latter comes with pending: true, without block fields, and with live (what the node last reported of it). See docs/api.md, "Transactions that wait for a block".',
+          'A transaction in a block, or one that waits for a block: the latter comes with pending: true, without block fields, and with live (what the node last reported of it). See docs/api.md, "Transactions that wait for a block". ' +
+          'A special transaction says what it does in special: see "Special transactions" there.',
         parameters: [{ $ref: '#/components/parameters/Txid' }],
         responses: {
           200: OpenApiResponses.ok,
@@ -466,6 +467,19 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/masternodes/payment-queue': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'When each masternode was paid last and which block pays it next',
+        description:
+          'The payment order of DeFCoN Core as of the block `height`. `nextHeight` holds until the masternode list changes; it is null for a ' +
+          'banned or suspended masternode, and for all of them while the order cannot be told. Expect one block per `secondsPerBlock` after `blockTime`.',
+        responses: {
+          200: openApiSuccessResponse('MasternodePaymentQueueApiResponse'),
+          503: OpenApiResponses.serviceUnavailable,
+        },
+      },
+    },
     '/api/v1/masternodes/health': {
       get: {
         tags: ['V1', 'Masternodes'],
@@ -666,9 +680,28 @@ export const openApiDocument: OpenApiDocument = {
       get: {
         tags: ['V1'],
         summary: 'Masternode detail by id or proTxHash',
+        description:
+          '`queuePosition` (1: the next block pays it) and `nextPayoutEta` (seconds from now, an estimate) follow the payment order of ' +
+          '/api/v1/masternodes/payment-queue; both are null for a masternode without a place in it, and while the order is unavailable.',
         parameters: [{ $ref: '#/components/parameters/MasternodeId' }],
         responses: {
           200: OpenApiResponses.ok,
+          400: OpenApiResponses.badRequest,
+          404: OpenApiResponses.notFound,
+          500: OpenApiResponses.internalError,
+          503: OpenApiResponses.serviceUnavailable,
+        },
+      },
+    },
+    '/api/v1/masternodes/{id}/history': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'What the transactions of the chain did to one masternode',
+        description:
+          'Its registration, and its service updates, registration updates and revocations since. recordedFromHeight says from which block on the list is complete. See docs/api.md, "The history of a masternode".',
+        parameters: [{ $ref: '#/components/parameters/MasternodeId' }],
+        responses: {
+          200: openApiSuccessResponse('MasternodeHistoryApiResponse'),
           400: OpenApiResponses.badRequest,
           404: OpenApiResponses.notFound,
           500: OpenApiResponses.internalError,

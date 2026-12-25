@@ -30,9 +30,13 @@ function rank(node: StarredNode): number {
 /**
  * The starred registrations matched to the list by proTxHash (never by IP). `nodes` is null when the
  * list is not available. The order puts the nodes that need a look first; equal ones keep the order
- * in which they were starred.
+ * in which they were starred, or, given the blocks that pay them next, the soonest paid comes first.
  */
-export function starredNodes(favorites: readonly string[], nodes: readonly SnapshotNode[] | null): StarredNode[] {
+export function starredNodes(
+  favorites: readonly string[],
+  nodes: readonly SnapshotNode[] | null,
+  nextHeights: ReadonlyMap<string, number> = new Map(),
+): StarredNode[] {
   if (!nodes) return favorites.map((proTxHash) => ({ proTxHash, state: 'unknown' }));
   const byProTx = new Map<string, SnapshotNode>();
   for (const node of nodes) {
@@ -46,7 +50,8 @@ export function starredNodes(favorites: readonly string[], nodes: readonly Snaps
     return { proTxHash, state: 'listed', service: serviceText(node), status };
   });
   // Array.prototype.sort is stable, so equal ranks keep the starring order.
-  return matched.sort((a, b) => rank(a) - rank(b));
+  const next = (node: StarredNode) => nextHeights.get(node.proTxHash) ?? Number.MAX_SAFE_INTEGER;
+  return matched.sort((a, b) => rank(a) - rank(b) || next(a) - next(b));
 }
 
 /** How many starred nodes share each status, in the band's order: "2 Enabled", "1 Not in the list". */

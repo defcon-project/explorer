@@ -7,6 +7,7 @@ import { summarizeBlocksSince } from './blockRoles.service';
 import { getChainEpoch } from './chainEpoch.service';
 import { getChainTip } from './chainTip.service';
 import { fetchRawMasternodes } from './masternode.service';
+import { readBurnedTotal, withoutBurned } from './burn.service';
 import { rpcService } from './rpc.service';
 import { resolveV231ActivationHeight } from './v231Activation.service';
 import { coinToSat, satToBigInt, satToCoin } from '../utils/amounts';
@@ -402,8 +403,9 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
     }
 
     const height = daemonHeight || (latestBlock?.height ?? 0);
-    let supply = moneySupply || 0;
-    if (supply <= 0) {
+    const burned = await readBurnedTotal();
+    let supply = moneySupply > 0 ? satToCoin(await withoutBurned(coinToSat(moneySupply))) : 0;
+    if (moneySupply <= 0) {
       const [supplyAgg] = await Address.aggregate<{ totalSat: number }>([
         { $match: { balanceSat: { $gt: 0 } } },
         {
@@ -416,7 +418,8 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
         },
       ]);
       if (supplyAgg && supplyAgg.totalSat > 0) {
-        supply = satToCoin(BigInt(supplyAgg.totalSat));
+        // The balances hold what the burn address got, but not what was burned directly: that has no address.
+        supply = satToCoin(BigInt(supplyAgg.totalSat) - burned.toAddressSat);
       }
     }
     const latestRewardSat = satToBigInt(latestBlock?.rewardSat ?? 0);
@@ -461,6 +464,7 @@ export async function getStatsData(forceRefresh = false): Promise<StatsData> {
       supply: {
         circulating: supply,
         max: COIN.MAX_SUPPLY,
+        burned: satToCoin(burned.toAddressSat + burned.directSat),
       },
       blockReward: effectiveBlockReward,
       stakingReward: satToCoin(stakingRewardSat),

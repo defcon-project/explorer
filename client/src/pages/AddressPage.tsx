@@ -1,4 +1,5 @@
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { BURN } from '@defcon/shared';
 import { HiOutlineWallet } from 'react-icons/hi2';
 import AddressFlow from '../components/flow/AddressFlow';
 import CopyButton from '../components/ui/CopyButton';
@@ -21,6 +22,12 @@ export default function AddressPage() {
           {/* Keyed, so a "Copied" note for one address never shows beside the next one. */}
           <CopyButton key={address} value={address} label="address" />
         </div>
+        {address === BURN.ADDRESS && (
+          <p className="address-burn-note">
+            <span className="badge warning">Burn address</span> Coins sent here are gone for good: no key can spend them.{' '}
+            <Link to="/burn">See what was burned, and how to check it</Link>
+          </p>
+        )}
         <OwnLabelEditor key={address} id={address} what="address" />
       </div>
       {/* A new address starts on page 1 with nothing carried over from the previous one. */}

@@ -64,7 +64,7 @@ test('desktop primary and dropdown navigation preserve their routes @smoke', asy
 // Network is a plain link. Blocks, Mempool, Bubblemaps and Node Inventory stay out of the menu.
 const MENU = [
   { label: 'Dashboard', items: [] },
-  { label: 'Explorer', items: ['Transactions', 'Rich List'] },
+  { label: 'Explorer', items: ['Transactions', 'Rich List', 'Burned Coins'] },
   { label: 'Masternodes', items: ['Masternode List', 'PoSe Watch', 'Rewards'] },
   { label: 'Network', items: [] },
   { label: 'API', items: [] },

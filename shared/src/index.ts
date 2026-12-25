@@ -85,5 +85,7 @@ export {
   resolveRouteSeo,
 } from './routeSeo';
 export type { ResolvedRouteSeo, RouteSeo } from './routeSeo';
+export { burnApiResponseSchema } from './contracts/burn';
+export type { BurnContract, BurnPageContract, PendingBurnContract } from './contracts/burn';
 export { dailyTrendsApiResponseSchema } from './contracts/dailyTrends';
 export type { DailyTrendContract, DailyTrendsContract } from './contracts/dailyTrends';

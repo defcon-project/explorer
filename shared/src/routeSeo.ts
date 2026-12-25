@@ -42,6 +42,12 @@ const exactRoutes: Record<string, RouteSeo> = {
     keywords: 'DeFCoN rich list, DFCN top holders, wallet distribution',
     robots: DEFAULT_ROBOTS,
   },
+  '/burn': {
+    title: 'Burned DFCN | DefTrack DeFCoN Explorer',
+    description: 'See every DFCN that was burned, and check with your own wallet that the burn address can never be spent from.',
+    keywords: 'DFCN burn, burned DFCN, DeFCoN burn address, DFCN circulating supply',
+    robots: DEFAULT_ROBOTS,
+  },
   '/mining': {
     title: 'Rewards Analytics | DefTrack DeFCoN Explorer',
     description: 'Track DeFCoN masternode and staking reward metrics, economics, and network activity.',

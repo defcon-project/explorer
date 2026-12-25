@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import type { SpecialTxContract } from '@defcon/shared';
+import { BURN, type SpecialTxContract } from '@defcon/shared';
 
 export interface TransactionDocument extends Document {
   txid: string;
@@ -148,6 +148,13 @@ transactionSchema.index(
 transactionSchema.index(
   { involvedAddresses: 1, blockheight: -1, _id: -1 },
   { name: 'address_transfers', partialFilterExpression: transferCandidateFilter() }
+);
+
+// The transactions with an output that holds the burn script itself (services/burn.service.ts). Such an
+// output has no address, so no other index finds it. Only those are in it: a few among all.
+transactionSchema.index(
+  { 'vout.scriptPubKey.hex': 1, blockheight: -1, _id: -1 },
+  { name: 'direct_burns', partialFilterExpression: { 'vout.scriptPubKey.hex': BURN.SCRIPT } }
 );
 
 export const Transaction = mongoose.model<TransactionDocument>('Transaction', transactionSchema);

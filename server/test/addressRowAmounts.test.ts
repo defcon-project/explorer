@@ -109,6 +109,15 @@ describe('an output of several addresses', () => {
     expect(classifyTransaction(twice, ME)).toMatchObject({ label: 'Self', netSat: -sat(100), sharedBy: 0 });
   });
 
+  it('is received, not "Self", when others put in more than the fee', () => {
+    // Everything goes to this address, but most of it was somebody else's.
+    const joined = transfer([input('300'), input('700', OTHER)], [output('990', ME)]);
+    expect(classifyTransaction(joined, ME)).toMatchObject({ label: 'Received', netSat: sat(690) });
+    // Its own coins alone, or no more than it put in: "Self".
+    expect(classifyTransaction(transfer([input('1000')], [output('990', ME)]), ME)).toMatchObject({ label: 'Self' });
+    expect(classifyTransaction(transfer([input('990'), input('10', OTHER)], [output('990', ME)]), ME)).toMatchObject({ label: 'Self', netSat: 0n });
+  });
+
   it('shows the address whose page it is on, not the first of the output', () => {
     const [shared, change] = buildOutputEntries(tx, ME);
     expect(shared).toMatchObject({ address: ME, isFocus: true, sharedBy: 2, amountSat: sat(700) });

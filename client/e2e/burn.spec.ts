@@ -75,7 +75,7 @@ test('the burn page tells nothing burned, a failed request and an unknown mempoo
   await page.reload();
   await expect(figure(page, 'Burned')).toHaveText('1 DFCN');
   await expect(figure(page, 'Pending')).toHaveText('N/A');
-  await expect(page.getByText('The node could not be asked what waits for a block.')).toBeVisible();
+  await expect(page.getByText('What waits for a block is not known right now.')).toBeVisible();
   // Without a word from the server about its ChainLock, the row says nothing of it.
   await expect(rows(page).first()).not.toContainText('ChainLock');
 
@@ -145,6 +145,23 @@ for (const [what, pending] of [['nothing waiting', []], ['a burn waiting', [{ tx
     await expect(rows(page)).toHaveCount(1 + (pending?.length ?? 0));
   });
 }
+
+test('a sum and a list that are seconds apart do not contradict each other @smoke', async ({ page }) => {
+  let answer = page1({ burns: [burn(0, amounts(100_000_000))], total: { count: 0, ...amounts(0) } });
+  await stubApi(page);
+  await page.route((url) => url.pathname === '/api/burn', (route) => route.fulfill({ json: answer }));
+
+  // The first burn ever is in the list already, and not yet in the sum.
+  await page.goto('/burn');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByText('Nothing has been burned yet')).toHaveCount(0);
+
+  // Replaced blocks: the list is empty, the sum is still the old one. On the first page there is nowhere to go back to.
+  answer = page1({ total: { count: 1, ...amounts(100_000_000) } });
+  await page.reload();
+  await expect(page.getByText('No burns on this page')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to the first page' })).toHaveCount(0);
+});
 
 test('the page of the burn address says what it is and leads to the burn page, which is in the menu @smoke', async ({ page }, testInfo) => {
   const summary = (address: string) => ({ success: true, data: { address, balance: 1, totalReceived: 1, totalSent: 0, txCount: 1, balanceSat: '100000000', totalReceivedSat: '100000000', totalSentSat: '0' } });

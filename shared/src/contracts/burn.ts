@@ -26,7 +26,7 @@ export const burnPageSchema = z.object({
   /** Of transactions in blocks only. `count` is how many transactions burnt something. */
   total: burntSchema.extend({ count }),
   burns: z.array(burnSchema),
-  /** What waits for a block, in no sum; null when the node could not be asked. */
+  /** What waits for a block, in no sum; null when it is not known: the node could not be asked, or its mempool is long and not looked through yet. */
   pending: z.array(pendingBurnSchema).nullable(),
 });
 

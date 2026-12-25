@@ -168,6 +168,7 @@ describe.skipIf(!baseUri)('burned coins with disposable MongoDB', () => {
       await Address.insertMany([
         { address: SENDER, balanceSat: dec(1_000n * COIN), txCount: 8 },
         { address: BURN.ADDRESS, balanceSat: dec(1n * COIN + 7n), txCount: 2 },
+        { address: OTHER_SCRIPT_ADDRESS, balanceSat: dec(250n * COIN), txCount: 1 },
       ]);
     });
 
@@ -184,8 +185,12 @@ describe.skipIf(!baseUri)('burned coins with disposable MongoDB', () => {
     it('from the balances is less by what the address got only, because a direct burn is in no balance', async () => {
       vi.spyOn(rpcService, 'getBlockchainInfo').mockRejectedValue(new Error('no node'));
       const { supply } = await getStatsData(true);
-      expect(supply.circulating).toBeCloseTo(1_000, 8);
+      expect(supply.circulating).toBeCloseTo(1_250, 8);
       expect(supply.burned).toBeCloseTo(BURNED, 8);
+      // The rich list lists no address of a script, but its shares are of the same supply.
+      const { data } = (await request(app).get('/api/richlist/distribution')).body;
+      expect(data.moneySupply).toBeCloseTo(1_250, 8);
+      expect(data.top10.percentage).toBeCloseTo(80, 6);
     });
 
     it('is as before while nothing is burned', async () => {

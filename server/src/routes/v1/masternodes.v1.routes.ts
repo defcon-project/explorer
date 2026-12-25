@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
 import type { PipelineStage } from 'mongoose';
-import { COIN } from '@defcon/shared';
 import {
   banWaveAnalysisApiResponseSchema,
   masternodeEventsApiResponseSchema,
@@ -14,6 +13,7 @@ import { withCachePolicy } from '../../middleware/cachePolicy';
 import { MasternodeEvent } from '../../models/MasternodeEvent';
 import { NodeInventory } from '../../models/NodeInventory';
 import { getEnrichedNodes } from '../../services/masternode.service';
+import { getPaymentQueue, getPayoutPlace } from '../../services/paymentQueue.service';
 import { resolvePoseEra } from '../../services/poseEra.service';
 import { rpcService } from '../../services/rpc.service';
 import {
@@ -1468,6 +1468,19 @@ router.get('/ban-waves', withCachePolicy('no-store'), async (req: Request, res: 
 });
 
 // ───────────────────────────────────────────────────────────────────────────────
+// Payment order
+// ───────────────────────────────────────────────────────────────────────────────
+
+// Not cached outside the server: every block moves the whole queue, and open pages ask again then.
+router.get('/payment-queue', withCachePolicy('no-store'), async (_req: Request, res: Response) => {
+  try {
+    return res.json({ success: true, data: await getPaymentQueue() });
+  } catch (error) {
+    return sendServiceUnavailable(res, 'The masternode payment order is unavailable', error);
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────────
 // Per-node routes
 // ───────────────────────────────────────────────────────────────────────────────
 
@@ -1493,27 +1506,12 @@ router.get('/:id', withCachePolicy('short'), async (req: Request, res: Response)
         .json({ success: false, error: { code: 'NOT_FOUND', message: 'Masternode not found' } });
     }
 
-    // Calculate queue position and next payout ETA
-    const enabledNodes = nodes.filter((n) => isActiveMasternodeStatus(n.status));
-    const sorted = [...enabledNodes].sort((a, b) => {
-      const aReg = a.registeredAt ?? Infinity;
-      const bReg = b.registeredAt ?? Infinity;
-      return aReg - bReg;
-    });
-    const queuePosition = sorted.findIndex((n) => n.id === node.id);
-    const avgBlockTime = COIN.BLOCK_TIME_SECONDS;
-    const nextPayoutEta =
-      queuePosition >= 0 && enabledNodes.length > 0
-        ? Math.round(queuePosition * avgBlockTime)
-        : null;
-
     res.json({
       success: true,
       data: {
         ...node,
         uptime: node.activeSeconds,
-        queuePosition: queuePosition >= 0 ? queuePosition + 1 : null,
-        nextPayoutEta,
+        ...(await getPayoutPlace(node.proTxHash)),
       },
     });
   } catch (error) {

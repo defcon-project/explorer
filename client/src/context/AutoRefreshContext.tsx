@@ -28,6 +28,7 @@ const BLOCK_EVENT_REFRESH_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
   ['stats'],
   ['blocks-cursor'],
   ['txs-cursor'],
+  ['masternode-payments'],
   ...DETAIL_PAGE_QUERY_KEYS,
 ];
 const TX_EVENT_REFRESH_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = [
@@ -41,6 +42,7 @@ const TERMINAL_SYNC_REFRESH_QUERY_KEYS: ReadonlyArray<ReadonlyArray<unknown>> = 
   ['blocks-cursor'],
   ['txs-cursor'],
   ['mempool'],
+  ['masternode-payments'],
   ...DETAIL_PAGE_QUERY_KEYS,
 ];
 

@@ -12,6 +12,7 @@ import type {
   MigrationTransparencyView,
   MasternodeDistributionView,
   MasternodesView,
+  PaymentQueueView,
   MasternodeNodesView,
   MasternodeSummaryView,
   MasternodeHealthView,
@@ -282,6 +283,12 @@ export async function fetchMempool(limit = 20) {
 
 export async function fetchMasternodes() {
   const { data } = await api.get<ApiEnvelope<MasternodesView>>('/masternodes');
+  return data.data;
+}
+
+/** When each masternode was paid last and which block will pay it next. */
+export async function fetchPaymentQueue() {
+  const { data } = await api.get<ApiEnvelope<PaymentQueueView>>('/v1/masternodes/payment-queue');
   return data.data;
 }
 

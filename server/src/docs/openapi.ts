@@ -466,6 +466,19 @@ export const openApiDocument: OpenApiDocument = {
         },
       },
     },
+    '/api/v1/masternodes/payment-queue': {
+      get: {
+        tags: ['V1', 'Masternodes'],
+        summary: 'When each masternode was paid last and which block pays it next',
+        description:
+          'The payment order of DeFCoN Core as of the block `height`. `nextHeight` holds until the masternode list changes; it is null for a ' +
+          'banned or suspended masternode, and for all of them while the order cannot be told. Expect one block per `secondsPerBlock` after `blockTime`.',
+        responses: {
+          200: openApiSuccessResponse('MasternodePaymentQueueApiResponse'),
+          503: OpenApiResponses.serviceUnavailable,
+        },
+      },
+    },
     '/api/v1/masternodes/health': {
       get: {
         tags: ['V1', 'Masternodes'],
@@ -666,6 +679,9 @@ export const openApiDocument: OpenApiDocument = {
       get: {
         tags: ['V1'],
         summary: 'Masternode detail by id or proTxHash',
+        description:
+          '`queuePosition` (1: the next block pays it) and `nextPayoutEta` (seconds from now, an estimate) follow the payment order of ' +
+          '/api/v1/masternodes/payment-queue; both are null for a masternode without a place in it, and while the order is unavailable.',
         parameters: [{ $ref: '#/components/parameters/MasternodeId' }],
         responses: {
           200: OpenApiResponses.ok,

@@ -60,7 +60,8 @@ function resolveNodeSize(node: GraphNode): number {
 
 export default function BubblemapsPage() {
   const graphRef = useRef<any>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  // The map's box, which comes only with the data.
+  const [mapBox, setMapBox] = useState<HTMLDivElement | null>(null);
   const [graphSize, setGraphSize] = useState({ width: 800, height: 600 });
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -125,15 +126,14 @@ export default function BubblemapsPage() {
 
   // Measure container so ForceGraph2D knows its exact dimensions
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
+    if (!mapBox) return;
     const ro = new ResizeObserver((entries) => {
       const { width, height } = entries[0].contentRect;
       if (width > 0 && height > 0) setGraphSize({ width, height });
     });
-    ro.observe(el);
+    ro.observe(mapBox);
     return () => ro.disconnect();
-  }, []);
+  }, [mapBox]);
 
   useEffect(() => {
     if (!graphData.nodes.length) return;
@@ -267,7 +267,7 @@ export default function BubblemapsPage() {
                 <p className="text-muted">No relationship data found for this address.</p>
               </div>
             ) : (
-              <div className="bubblemaps-graph-wrap" ref={wrapRef}>
+              <div className="bubblemaps-graph-wrap" ref={setMapBox}>
                 <ForceGraph2D
                   ref={graphRef}
                   width={graphSize.width}

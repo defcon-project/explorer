@@ -16,4 +16,5 @@ export * from './search';
 export * from './stats';
 export * from './market';
 export * from './dailyTrends';
+export * from './burn';
 

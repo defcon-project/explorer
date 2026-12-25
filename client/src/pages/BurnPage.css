@@ -1,0 +1,149 @@
+/* What was burned: the figures, how to check it, and the list. */
+
+.burn-page .page-title svg {
+  color: var(--warning);
+}
+
+.burn-figures,
+.burn-verify {
+  margin-bottom: 1rem;
+}
+
+/* Three figures side by side, or one under the other; never two and one. */
+.burn-figures {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.burn-figures .stat-value {
+  overflow-wrap: anywhere;
+}
+
+.burn-verify > p {
+  margin-bottom: 0.6rem;
+}
+
+.burn-verify p,
+.burn-verify li {
+  max-width: 75ch;
+}
+
+.burn-verify h3 {
+  margin: 1.1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.burn-verify ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+
+.burn-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.burn-warning {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid rgba(var(--warning-rgb), 0.35);
+  border-radius: 10px;
+  background: var(--warning-bg);
+}
+
+.burn-command {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.burn-command code {
+  min-width: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.burn-table-wrap {
+  margin-top: 0.8rem;
+}
+
+.burn-table {
+  width: 100%;
+}
+
+.burn-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.burn-amount {
+  font-weight: 600;
+}
+
+.burn-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+@media (max-width: 768px) {
+  /* Touch targets of at least 40 px on phones. */
+  .burn-page .copy-button {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+
+  /* Each burn is a small card with labelled values. */
+  .burn-table,
+  .burn-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .burn-table thead {
+    display: none;
+  }
+
+  .burn-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .burn-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  .burn-table td[data-label]::before {
+    content: attr(data-label) ' ';
+    margin-right: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+}
+
+@media (max-width: 560px) {
+  .burn-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

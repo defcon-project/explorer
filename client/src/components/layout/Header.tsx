@@ -47,10 +47,11 @@ const NAV_ITEMS: HeaderNavItem[] = [
     path: '/txs',
     label: 'Explorer',
     icon: HiOutlineCube,
-    aliases: ['/blocks', '/block', '/tx', '/search', '/address', '/richlist', '/mempool', '/bubblemaps'],
+    aliases: ['/blocks', '/block', '/tx', '/search', '/address', '/richlist', '/burn', '/mempool', '/bubblemaps'],
     children: [
       { path: '/txs', label: 'Transactions' },
       { path: '/richlist', label: 'Rich List' },
+      { path: '/burn', label: 'Burned Coins' },
     ],
   },
   {

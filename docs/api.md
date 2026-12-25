@@ -69,6 +69,7 @@ hash. Stored events carry no ASN, so the archive has no ASN columns.
 | `/api/blocks`, `/api/block` | Blocks |
 | `/api/txs`, `/api/tx` | Transactions |
 | `/api/address` | Addresses |
+| `/api/burn` | Burned coins |
 | `/api/richlist`, `/api/stats`, `/api/search` | Rich list, statistics, search |
 | `/api/sync` | Indexer sync state |
 | `/api/network` | Network, chain health, seed nodes and node feeds |
@@ -267,13 +268,15 @@ An ordinary transaction to its sender's own address is listed. Before 2026-12 th
 too, and only from the latest 200 that were not block rewards. The server reads it from a partial index of the
 transactions (`transfer_candidates`), which MongoDB builds when the server first starts with this version.
 
-The amount the home page shows for a transfer is its largest output; under it the page says what the other
-outputs add up to and how many there are ("+110,726.64 in 1 other output"), and the exact figures are in the
-row's tooltip. The change often goes to a new address, so the chain does not show which output paid someone
-else: when a small payment is made from a large coin, the largest output is the change and the payment is the
-amount under it. The API is unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount
-is in `vout`. When an output's amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and
-the other lists and pages still show the sum of all outputs.
+The amount the home page shows for a transfer is what was paid; under it the page says what the other outputs
+add up to and how many there are ("+110,726.64 in 1 other output"), and the exact figures are in the row's
+tooltip. The chain does not mark change, and the change often goes to a new address, so this is a reading, not a
+fact of the chain: people send round amounts, and the change is what the fee has left of a coin. An output with at
+least two decimals more than every other one is taken for the change, and the largest of the rest is shown; without
+such an output, the largest of all. A payment that is as odd as its change can still be mistaken for it. The API is
+unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount is in `vout`. When an output's
+amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and the other lists and pages still show
+the sum of all outputs.
 
 ### What a masternode was paid
 
@@ -316,6 +319,29 @@ and `Invalid address prefix` (a good address of another network); the search fin
 answers `400` with the kinds of text it takes. An address in order that the chain has not seen answers `404`, and an
 empty list of transactions. The Rich List, the address counts of `/api/stats` and `addressPrefix` of `/api/v1/meta` are
 about the addresses of keys only.
+
+### Burned coins
+
+`GET /api/burn?page=&limit=` lists what was burned, newest first. The burn script is `6a0c4446434e2d4255524e2d5631`:
+`OP_RETURN` and the text `DFCN-BURN-V1`. It fails whatever is brought to spend it. Two outputs burn, and only with an
+amount on them; each is known by its whole script, and any other `OP_RETURN` output is not counted:
+
+- one that pays the burn address `AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6`, the hash of that script (`toAddressSat`);
+- one that holds the script itself (`directSat`).
+
+`total` (`count`, `amountSat` and its two parts) and `burns` are of transactions in blocks. They are read from the stored
+transactions, so when blocks are replaced their burns go with them. `chainLocked` of a burn is as elsewhere. `pending`
+lists the burns that wait in the node's mempool; they are in no sum, and `pending` is `null` when the node does not
+answer. Amounts are whole satoshis, as text.
+
+`supply.circulating` of `GET /api/stats` is the node's `moneysupply` less everything burned, which `supply.burned` gives
+in DFCN; the shares of `GET /api/richlist/distribution` are of the same supply. Core adds up every output ever made less
+every input, so that figure holds both kinds of burn. (The sum of the node's unspent outputs, `gettxoutsetinfo`, is
+another one: it leaves the second kind out already.) While the node does not answer, the supply is the sum of the
+balances less what the burn address got: a direct burn is in no balance.
+
+The second kind has no address to be found by, so MongoDB builds an index of its own for it (`direct_burns`) when the
+server first starts with this version.
 
 ### Outputs of several addresses
 

@@ -274,37 +274,49 @@ export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassi
   return unplaced;
 }
 
-/** The largest output of a transaction, and what its other outputs add up to. */
+/** The output a list shows for a transfer, and what the other outputs add up to. */
 export interface OutputSplit {
-  largestSat: bigint;
+  shownSat: bigint;
   /** The other outputs worth something, added up; zero when there is none. */
   othersSat: bigint;
   otherCount: number;
 }
 
+const DECIMALS = 8;
+/** How many more decimals than any other output the change has to have. By chance one more is common, two are rare. */
+const CHANGE_DECIMALS = 2;
+
+/** The decimals it takes to write an amount in DFCN: 0 for 1 DFCN, 4 for 0.0004, 8 for 0.00000001. */
+function decimalsOf(sats: bigint): number {
+  let decimals = DECIMALS;
+  for (let rest = sats; decimals > 0 && rest % BigInt(10) === ZERO; rest /= BigInt(10)) decimals -= 1;
+  return decimals;
+}
+
 /**
- * What a list row shows for a transfer. The chain does not mark change, and a wallet usually sends
- * it to a new address, so no rule tells which output paid someone else: the row shows the largest
- * output and says how much the others are, instead of the sum of all of them. Outputs worth nothing
- * (a note, a marker) are not counted.
+ * What a list row shows for a transfer: the payment, and how much the other outputs are, instead of
+ * the sum of all of them. The chain does not mark change, and a wallet usually sends it to a new
+ * address. But people send round amounts, and the change is what the fee has left of a coin, so it
+ * has more decimals. An output with clearly more than every other one is taken for the change, and
+ * the largest of the rest is shown; without such an output, the largest of all. Outputs worth
+ * nothing (a note, a marker) are not counted.
  *
  * Null without outputs, when none is worth anything, or when one has no known amount: a part of an
  * unknown whole would mislead.
  */
 export function splitOutputs(tx: TxView): OutputSplit | null {
-  const amounts = getVoutList(tx).map(getSats);
-  let largestSat = ZERO;
-  let totalSat = ZERO;
-  let paid = 0;
-  for (const amount of amounts) {
+  const paid: bigint[] = [];
+  for (const amount of getVoutList(tx).map(getSats)) {
     if (amount == null) return null;
-    if (amount === ZERO) continue;
-    paid += 1;
-    totalSat += amount;
-    if (amount > largestSat) largestSat = amount;
+    if (amount > ZERO) paid.push(amount);
   }
-  if (paid === 0) return null;
-  return { largestSat, othersSat: totalSat - largestSat, otherCount: paid - 1 };
+  if (paid.length === 0) return null;
+  const decimals = paid.map(decimalsOf);
+  const [most, next = most] = [...decimals].sort((a, b) => b - a);
+  const change = most - next >= CHANGE_DECIMALS ? decimals.indexOf(most) : -1;
+  const shownSat = paid.reduce((shown, amount, at) => (at !== change && amount > shown ? amount : shown), ZERO);
+  const totalSat = paid.reduce((sum, amount) => sum + amount, ZERO);
+  return { shownSat, othersSat: totalSat - shownSat, otherCount: paid.length - 1 };
 }
 
 /** Which way an address's balance went; "flat" also when that is not known. */

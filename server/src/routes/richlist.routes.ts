@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Address } from '../models/Address';
+import { withoutBurned } from '../services/burn.service';
 import { rpcService } from '../services/rpc.service';
 import { config } from '../config';
 import { withCachePolicy } from '../middleware/cachePolicy';
@@ -238,8 +239,9 @@ router.get('/distribution', withCachePolicy('short'), async (_req: Request, res:
       let moneySupplySat = 0n;
       try {
         const chainInfo = (await rpcService.getBlockchainInfo()) as RpcBlockchainInfo;
-        moneySupply = chainInfo?.moneysupply ?? 0;
-        moneySupplySat = coinToSat(moneySupply);
+        // Burned coins are nobody's: the shares below are of what circulates, as on the home page.
+        moneySupplySat = await withoutBurned(coinToSat(chainInfo?.moneysupply ?? 0));
+        moneySupply = satToCoin(moneySupplySat);
       } catch {
         // If daemon is unavailable, fall back to MongoDB aggregation sum.
         const [supplyAgg] = await Address.aggregate<{ totalSat: number }>([

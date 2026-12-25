@@ -601,8 +601,8 @@ export default function DashboardPage() {
             ) : (
               listedTxs.map((tx) => {
                 const kind = classifyListedTx(tx);
-                // A transfer shows its largest output and how much its other outputs are, not their sum:
-                // the sum counts the change, which the chain does not mark.
+                // A transfer shows what was paid and how much its other outputs are, not their sum: the
+                // sum counts the change.
                 const donated = tx.isDonation === true && (tx.donationAmount || 0) > 0;
                 // A masternode's own transaction that paid nobody: what its fee left came back to where it was.
                 const paidNobody = tx.transfer === false && masternodeTxName(tx.txType) != null;
@@ -639,12 +639,12 @@ export default function DashboardPage() {
                       </>
                     ) : split ? (
                       <>
-                        <span className="latest-amount">{formatSats(split.largestSat)} DFCN</span>
+                        <span className="latest-amount">{formatSats(split.shownSat)} DFCN</span>
                         {otherOutputs ? (
                           <span className="latest-size latest-other-outputs">{otherOutputs}</span>
                         ) : (
                           <span className="latest-size">
-                            {priceUsd != null ? `~ $${formatSmallPrice((Number(split.largestSat) / 1e8) * priceUsd, 4)}` : null}
+                            {priceUsd != null ? `~ $${formatSmallPrice((Number(split.shownSat) / 1e8) * priceUsd, 4)}` : null}
                           </span>
                         )}
                       </>

@@ -6,6 +6,7 @@ import { useNow } from '../../hooks/useNow';
 import { usePaymentQueue } from '../../hooks/usePaymentQueue';
 import { formatNumber, truncateHash } from '../../utils/formatters';
 import { masternodePath } from '../../utils/routes';
+import OwnLabel from '../ui/OwnLabel';
 import StatePanel from '../ui/StatePanel';
 import LateBlockNote, { OutdatedOrderNote } from './LateBlockNote';
 import ZoneToggle, { useClockZone } from './ZoneToggle';
@@ -58,7 +59,8 @@ export default function PayoutQueue({ favorites, services }: PayoutQueueProps) {
         {myNext && (
           <p className="payout-mine">
             <HiStar aria-hidden="true" /> Your next reward:{' '}
-            <Link to={masternodePath(myNext.proTxHash)} className="mono">{nameOf(myNext.proTxHash)}</Link>{' '}
+            <Link to={masternodePath(myNext.proTxHash)} className="mono">{nameOf(myNext.proTxHash)}</Link>
+            <OwnLabel id={myNext.proTxHash} />{' '}
             <strong>≈ {dayAndClock(roundedExpected(expected(myNext.height), nowMs), nowMs, clock)}</strong>{' '}
             <span className="text-muted">({ahead(myNext.height)}, block #{formatNumber(myNext.height)})</span>
           </p>
@@ -79,6 +81,7 @@ export default function PayoutQueue({ favorites, services }: PayoutQueueProps) {
                 <span className="payout-slot-node mono">{nameOf(slot.proTxHash)}</span>
                 <span className="payout-slot-time">≈ {clockText(roundedExpected(expected(slot.height), nowMs), clock)}</span>
                 <span className="payout-slot-ahead">{ahead(slot.height)}</span>
+                <OwnLabel id={slot.proTxHash} />
               </Link>
             </li>
           ))}

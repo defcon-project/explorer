@@ -254,10 +254,14 @@ kind. Left out of `transfers`:
 - block rewards and stakes, also a stake whose staker is unknown;
 - the chain's own transactions without inputs or outputs, such as quorum commitments;
 - a transaction whose outputs are all worth nothing;
-- a masternode's provider transaction (version 3) that pays only the addresses it spent from: DeFCoN Core's
-  wallet pays its fee from one address and sends the change back there. One that also pays another address, as a
-  registration that creates its collateral there does, is listed;
+- a special transaction, such as a masternode's service update, that pays only the addresses it spent from:
+  DeFCoN Core's wallet pays its fee from one address and sends the change back there. One that also pays another
+  address, as a registration that creates its collateral there does, is listed. `txType` tells which transactions
+  are special; for one stored without it, version 3 does;
 - a transaction stored without the script of its first output, because nothing then tells it from a stake.
+
+The server alone decides this. Each row of `transfers` and `txs` says it with `transfer` (`true` or `false`), and
+under "All" the page shows no amount for a masternode's own transaction that paid nobody.
 
 An ordinary transaction to its sender's own address is listed. Before 2026-12 the list held other transactions
 too, and only from the latest 200 that were not block rewards. The server reads it from a partial index of the
@@ -464,7 +468,11 @@ an ordinary transaction), and `special` has the public fields of these types, to
 `proTxHash` names the masternode. A field is `null` when the transaction does not name it. A quorum commitment
 with 0 `validMembers` and 0 `signers` is an empty one: the quorum's key was not ready for that block, and a later
 block can still bring it. `special` is left out for an ordinary transaction, for any other type, and when the
-daemon's answer cannot be read. Transaction lists carry neither field.
+daemon's answer cannot be read.
+
+The transactions of a block (`GET /api/block/{id}/txs`), of an address (`GET /api/address/{address}/txs`) and of the
+home page carry `txType` too, where it was stored, but not `special`. The home page and the address page call types
+1 to 4 by a name of their own ("MN update"); on an address page, for the address that paid.
 
 Both are stored with each new block. A transaction that was indexed before that is read from the daemon when it
 is opened: once, then kept in memory, at most four at a time. The request waits up to two seconds for it. Without

@@ -31,6 +31,7 @@ const out = (sat: string, address?: string, type = address ? 'pubkeyhash' : 'non
 const TXS = [
   {
     txid: 'a'.repeat(64),
+    txType: 0,
     blockheight: 300,
     isCoinbase: false,
     vin: [{ txid: 'f'.repeat(64), vout: 1, address: STAKER, valueSat: dec('2537500000000') }],
@@ -42,6 +43,7 @@ const TXS = [
   },
   {
     txid: 'b'.repeat(64),
+    txType: 5,
     blockheight: 299,
     isCoinbase: true,
     vin: [{ coinbase: '03aa0d02' }],
@@ -89,7 +91,7 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     await mongoose.disconnect();
   });
 
-  it('gives each listed transaction the same input total, fee, reward flag and output types as the transaction page', async () => {
+  it('gives each listed transaction the same input total, fee, reward flag, type and output types as the transaction page', async () => {
     const list = await request(app).get(`/api/address/${STAKER}/txs`).query({ limit: 10 });
     expect(list.status).toBe(200);
     expect(list.body.data.map((tx: { txid: string }) => tx.txid)).toEqual(TXS.map((tx) => tx.txid));
@@ -99,7 +101,7 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     for (const listed of list.body.data) {
       const detail = await request(app).get(`/api/tx/${listed.txid}`);
       expect(detail.status).toBe(200);
-      for (const field of ['isCoinbase', 'totalValueInSat', 'totalValueIn', 'totalValueOut', 'feeSat', 'fee']) {
+      for (const field of ['isCoinbase', 'txType', 'totalValueInSat', 'totalValueIn', 'totalValueOut', 'feeSat', 'fee']) {
         expect({ txid: listed.txid, field, value: listed[field] })
           .toEqual({ txid: listed.txid, field, value: detail.body.data[field] });
       }
@@ -108,6 +110,8 @@ describe.skipIf(!baseUri)('address transaction list with disposable MongoDB', ()
     }
 
     const [stake, reward, transfer] = list.body.data;
+    // The third was indexed before the type was stored.
+    expect([stake.txType, reward.txType, transfer.txType]).toEqual([0, 5, undefined]);
     // The empty first output of a stake or reward is "nonstandard" on both pages, not unknown.
     expect(outputTypes(stake)).toEqual(['nonstandard', 'pubkey']);
     expect(outputTypes(reward)).toEqual(['nonstandard', 'pubkeyhash']);

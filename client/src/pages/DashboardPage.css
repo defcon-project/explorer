@@ -589,6 +589,7 @@
   color: var(--success);
 }
 
+.latest-inline-badge-protocol,
 .latest-inline-badge-transfer {
   color: var(--text-muted);
 }

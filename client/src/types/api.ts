@@ -177,6 +177,8 @@ export interface TxListItemView {
   totalValueOut: number;
   fee: number;
   isCoinbase: boolean;
+  /** DeFCoN Core's type of the transaction, 0 for an ordinary one; absent for one indexed before the type was stored. */
+  txType?: number;
   isDonation?: boolean;
   donationAmount?: number;
   size?: number;
@@ -189,16 +191,16 @@ export type DashboardBlockView = Pick<
 
 export type DashboardTxView = Pick<
   TxListItemView,
-  'txid' | 'blockheight' | 'blocktime' | 'confirmations' | 'totalValueOut' | 'isCoinbase' | 'isDonation' | 'donationAmount'
+  'txid' | 'blockheight' | 'blocktime' | 'confirmations' | 'totalValueOut' | 'isCoinbase' | 'txType' | 'isDonation' | 'donationAmount'
 > & {
-  /** 3 for the special transactions, a masternode's provider transactions among them; absent from older servers. */
-  version?: number;
+  /** Whether it moves coins from someone to someone, as the server says; absent from older servers. */
+  transfer?: boolean;
   /**
-   * What tells a stake from a transfer: the inputs' addresses, the outputs' values, types and first address.
+   * What tells a stake from a transfer: the inputs' addresses, the outputs' values, scripts, types and first address.
    * A transfer's row also shows its largest output from here; `valueSat` is the exact amount in satoshis.
    */
   vin?: Array<{ address?: string }>;
-  vout?: Array<{ value?: number; valueSat?: string; scriptPubKey?: { type?: string; addresses?: string[] } }>;
+  vout?: Array<{ value?: number; valueSat?: string; scriptPubKey?: { type?: string; hex?: string; addresses?: string[] } }>;
 };
 
 export type StatsView = StatsDataContract;
@@ -235,7 +237,7 @@ export interface DashboardOverviewView {
   sync: Pick<SyncStatusView, 'isRunning' | 'lastSyncedHeight' | 'daemonHeight' | 'blocksRemaining' | 'progress' | 'error'>;
   blocks: DashboardBlockView[];
   txs: DashboardTxView[];
-  /** The latest transactions that move coins, however old; absent from older servers, and wider from some. */
+  /** The latest transactions that move coins, however old: the server alone decides which do. */
   transfers?: DashboardTxView[];
 }
 

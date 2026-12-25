@@ -41,6 +41,7 @@ type RuntimeVout = {
   scriptPubKey?: {
     addresses?: unknown;
     type?: unknown;
+    hex?: unknown;
   };
 };
 
@@ -197,8 +198,9 @@ function isCoinbaseTx(tx: TxView): boolean {
 /**
  * A proof-of-stake transaction spends coins from an address and starts with an empty, zero-value
  * output that has no address and the `nonstandard` type. A block reward has the same empty first
- * output but spends nothing. A null-data output (`nulldata`) is not that marker, and an output whose
- * type is unknown proves nothing, so without it the transaction stays a transfer.
+ * output but spends nothing. A null-data output (`nulldata`) is not that marker, nor is one whose
+ * script is given and not empty, and an output whose type is unknown proves nothing, so without it
+ * the transaction stays a transfer.
  */
 function isStakeTx(tx: TxView): boolean {
   const vin = getVinList(tx);
@@ -206,8 +208,8 @@ function isStakeTx(tx: TxView): boolean {
   const spendsFromAddress = vin.some((input) => typeof input.address === 'string' && input.address.length > 0);
   if (!spendsFromAddress || vout.length < 2) return false;
   const marker = vout[0];
-  const type = getVoutScriptType(marker);
-  return (getSats(marker) ?? ZERO) === ZERO && getVoutAddresses(marker).length === 0 && type === 'nonstandard';
+  const isEmptyScript = getVoutScriptType(marker) === 'nonstandard' && !marker.scriptPubKey?.hex;
+  return (getSats(marker) ?? ZERO) === ZERO && getVoutAddresses(marker).length === 0 && isEmptyScript;
 }
 
 /** No inputs and no outputs at all: a special transaction the chain itself carries (for example a quorum commitment). */
@@ -224,8 +226,23 @@ const KIND_LABEL: Record<Exclude<TxKind, 'transfer'>, { label: string; tone: TxT
 };
 
 /**
- * Sorts a transaction into reward, stake, protocol or transfer from its own fields only, and, for a
- * transfer seen from an address, into received, sent or self. Anything it cannot place stays "Transfer".
+ * A masternode's own transactions by DeFCoN Core's type, named short enough for a list on a phone. The
+ * transaction's page says which update it is, and what it changed (specialTxModel.ts).
+ */
+const MASTERNODE_TX: Partial<Record<number, string>> = {
+  1: 'MN registration',
+  2: 'MN update',
+  3: 'MN update',
+  4: 'MN revocation',
+};
+
+/** The name of a masternode's own transaction; undefined for every other type, and where the type was not stored. */
+export const masternodeTxName = (txType: number | undefined): string | undefined => (txType == null ? undefined : MASTERNODE_TX[txType]);
+
+/**
+ * Sorts a transaction into reward, stake, protocol or transfer from its own fields only. A
+ * masternode's own transaction goes by its name; any other transfer seen from an address is
+ * received, sent or self. Anything it cannot place stays "Transfer".
  */
 export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassification {
   const ownInputs = focusAddress ? getVinList(tx).filter((vin) => vin.address === focusAddress) : [];
@@ -237,6 +254,9 @@ export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassi
 
   const kind: TxKind = isCoinbaseTx(tx) ? 'reward' : isStakeTx(tx) ? 'stake' : isProtocolTx(tx) ? 'protocol' : 'transfer';
   if (kind !== 'transfer') return { kind, ...KIND_LABEL[kind], ...amounts };
+  // To an address that only gets coins from it, it is a payment like any other.
+  const ownName = !focusAddress || ownInputs.length > 0 ? masternodeTxName(tx.txType) : undefined;
+  if (ownName) return { kind, label: ownName, tone: 'neutral', ...amounts };
   const unplaced: TxClassification = { kind, label: 'Transfer', tone: 'neutral', ...amounts };
   if (!focusAddress || sentSat == null || receivedSat == null || netSat == null) return unplaced;
 
@@ -252,36 +272,6 @@ export function classifyTransaction(tx: TxView, focusAddress?: string): TxClassi
   if (netSat < ZERO) return { kind, label: 'Sent', tone: 'error', ...amounts };
   if (netSat > ZERO) return { kind, label: 'Received', tone: 'success', ...amounts };
   return unplaced;
-}
-
-/** Version 3 marks DeFCoN's special transactions, a masternode's provider transactions among them. */
-const SPECIAL_TX_VERSION = 3;
-
-/**
- * Whether a transaction moves coins from someone to someone: what the home page lists under
- * "Transfers". The server chooses that list by the same rule (server/src/utils/transfers.ts); this
- * one also sorts the lists of an older server, which held other transactions too.
- *
- * Not a transfer: a block reward, a stake, a transaction without inputs or without an output worth
- * something, and a provider transaction (version 3) that pays only the addresses it spent from:
- * DeFCoN Core's wallet sends such a transaction's change back to the address that paid its fee.
- */
-export function isTransferTx(tx: TxView): boolean {
-  if (classifyTransaction(tx).kind !== 'transfer') return false;
-  const vin = getVinList(tx);
-  const vout = getVoutList(tx);
-  if (vin.length === 0) return false;
-  if (!vout.some((output) => (getSats(output) ?? ZERO) > ZERO)) return false;
-  if (tx.version !== SPECIAL_TX_VERSION) return true;
-
-  const inputs = new Set(vin.map((input) => input.address).filter((address): address is string => typeof address === 'string' && address !== ''));
-  // An output of unknown value counts as worth something, one without an address as paying someone else.
-  const paysOnlyItsInputs = vout.every((output) => {
-    if (getSats(output) === ZERO) return true;
-    const addresses = getVoutAddresses(output);
-    return addresses.length > 0 && addresses.every((address) => inputs.has(address));
-  });
-  return !paysOnlyItsInputs;
 }
 
 /** The largest output of a transaction, and what its other outputs add up to. */

@@ -126,6 +126,10 @@ test('without the information, or with a kind it does not know, the page stays a
   await open(page, withFee);
   await expect(badge(page)).toHaveText(['Transfer']);
   await expect(section(page)).toHaveCount(0);
+  // The type alone still says that it is a masternode's own transaction: it goes by its name in the lists.
+  await open(page, { ...withFee, txType: 2 });
+  await expect(badge(page)).toHaveText(['MN update']);
+  await expect(section(page)).toHaveCount(0);
 });
 
 test('a special transaction that waits for a block is explained too @smoke', async ({ page }) => {

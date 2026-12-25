@@ -43,7 +43,7 @@ function chain() {
     const height = TIP - n;
     const time = 1_800_000_000 + height * 150;
     const common = { blockhash: height.toString(16).padStart(64, 'a'), blockheight: height, blocktime: time };
-    const coinbase = { ...common, txid: id('cb', height), isCoinbase: true, vin: [{ coinbase: '03aa0d02' }], vout: [marker(), pay(10_000n, PAYEE)] };
+    const coinbase = { ...common, txid: id('cb', height), txType: 5, isCoinbase: true, vin: [{ coinbase: '03aa0d02' }], vout: [marker(), pay(10_000n, PAYEE)] };
     const stake = {
       ...common, txid: id('cs', height), isCoinbase: false,
       vin: n % 2 === 0
@@ -143,5 +143,13 @@ describe.skipIf(!baseUri)('home page lists and block lists with disposable Mongo
         expect({ path, producer: block.producer, txids: block.txids }).toEqual({ path, producer: { address: STAKER, kind: 'staker' }, txids: undefined });
       }
     }
+  });
+
+  it('the transactions of a block carry their type, where it was stored', async () => {
+    const res = await request(app).get(`/api/blocks/${TIP}/txs`);
+
+    expect(res.status).toBe(200);
+    const txs = res.body.data as Array<{ txid: string; txType?: number }>;
+    expect(txs.map(({ txid, txType }) => [txid, txType])).toEqual([[id('cb', TIP), 5], [id('cs', TIP), undefined], [id('tr', TIP), undefined]]);
   });
 });

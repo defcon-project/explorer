@@ -40,14 +40,15 @@ const transfer = (n: number) => ({
 const TXS = [reward(0), stake(0), transfer(0), reward(1), stake(1), reward(2), stake(2), transfer(2), reward(3), stake(3), reward(4), stake(4), reward(5), stake(5)];
 // The server's ten latest transfers, about one a day: the oldest is nine days old.
 const TRANSFERS = Array.from({ length: 10 }, (_, day) => transfer(day * 576));
-// What an older server's transfers list also held: the chain's own transactions and a masternode's provider transaction.
+/** The chain's own transaction, without inputs or outputs: a quorum commitment. */
 const protocolTx = (n: number) => ({
   txid: txid('qc', n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 0,
-  isCoinbase: false, version: 3, vin: [], vout: [],
+  isCoinbase: false, version: 3, txType: 6, transfer: false, vin: [], vout: [],
 });
-const providerTx = (n: number, to: string) => ({
-  txid: txid(`pro${to.slice(1, 4)}`, n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: 499,
-  isCoinbase: false, version: 3, vin: [{ address: SENDER }], vout: [pay(499, to)],
+/** A masternode's own transaction, by Core's type; `to` is where its largest output goes. */
+const masternodeTx = (n: number, txType: number, to: string, value = '49900000000') => ({
+  txid: txid(`mn${txType}`, n), blockheight: TIP - n, blocktime: NOW - n * 150, confirmations: n + 1, totalValueOut: Number(value) / 1e8,
+  isCoinbase: false, version: 3, txType, transfer: to !== SENDER, vin: [{ address: SENDER }], vout: [paySat(value, to)],
 });
 
 async function openHome(page: Page, overview: Record<string, unknown> = {}) {
@@ -206,27 +207,70 @@ test('an earlier "Hide rewards" choice is cleared, and the list opens on transfe
   expect(await page.evaluate(() => window.localStorage.getItem('deftrack.hideRewards'))).toBeNull();
 });
 
-test('without a transfers list from the server, "Transfers" picks the transfers from the latest transactions @smoke', async ({ page }) => {
-  await openHome(page, { transfers: undefined });
+test('"Transfers" lists what the server says moves coins, all of it @smoke', async ({ page }) => {
+  // Its first output is worth nothing, has no address and is of no known kind, like a stake's marker.
+  // Its script is not empty, so it is none: the server lists the transaction, and the page keeps it.
+  const oddNote = {
+    ...transfer(1), txid: txid('odd', 1),
+    vout: [{ value: 0, scriptPubKey: { type: 'nonstandard', hex: '51', addresses: [] } }, pay(40, MINER)],
+  };
+  await openHome(page, { transfers: [TRANSFERS[0], oddNote, ...TRANSFERS.slice(2)] });
 
   const rows = txList(page).locator('.latest-item');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toHaveAttribute('href', `/tx/${txid('tr', 0)}`);
-  await expect(rows.nth(1)).toHaveAttribute('href', `/tx/${txid('tr', 2)}`);
+  await expect(rows).toHaveCount(10);
+  await expect(rows.nth(1)).toHaveAttribute('href', `/tx/${txid('odd', 1)}`);
+  await expect(rows.locator('.latest-kind')).toHaveText(Array<string>(10).fill('Transfer'));
 });
 
-test('from an older server\'s transfers list, "Transfers" leaves out protocol and masternode transactions @smoke', async ({ page }) => {
+test('a masternode\'s own transaction goes by its name, and shows an amount only when it paid somebody @smoke', async ({ page }) => {
+  const registration = masternodeTx(3, 1, MINER, '100000000000000');
+  const inTwoParts = { ...masternodeTx(1, 3, SENDER), vout: [paySat('30000000000', SENDER), paySat('19900000000', SENDER)] };
   await openHome(page, {
-    transfers: [protocolTx(0), providerTx(0, SENDER), transfer(0), protocolTx(1), stake(1), providerTx(2, MINER), transfer(2)],
+    txs: [masternodeTx(0, 2, SENDER), inTwoParts, masternodeTx(2, 4, SENDER), registration, protocolTx(4), transfer(5)],
+    transfers: [registration, ...TRANSFERS.slice(1)],
   });
-
   const rows = txList(page).locator('.latest-item');
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toHaveAttribute('href', `/tx/${txid('tr', 0)}`);
-  // A provider transaction that also pays another address moves coins.
-  await expect(rows.nth(1)).toHaveAttribute('href', `/tx/${txid('pro9No', 2)}`);
-  await expect(rows.nth(2)).toHaveAttribute('href', `/tx/${txid('tr', 2)}`);
-  await expect(txList(page)).not.toContainText('No coin transfer');
+  // A registration that creates its collateral moves coins: it is among the transfers, by its name.
+  await expect(rows.nth(0).locator('.latest-kind')).toHaveText('MN registration');
+  await expect(rows.nth(0).locator('.latest-amount')).toHaveText('1,000,000 DFCN');
+
+  await viewButton(page, 'All').click();
+  await expect(rows.locator('.latest-kind')).toHaveText(['MN update', 'MN update', 'MN revocation', 'MN registration', 'Protocol', 'Transfer']);
+  // The rest of the fee's coins only came back to where they were: that is no amount to show.
+  for (const n of [0, 1, 2]) {
+    await expect(rows.nth(n).locator('.latest-item-value')).toHaveText('Masternode TXNo coin transfer');
+    await expect(rows.nth(n).locator('.latest-item-value')).not.toHaveAttribute('title');
+  }
+  await expect(rows.nth(3).locator('.latest-amount')).toHaveText('1,000,000 DFCN');
+  await expect(rows.nth(4).locator('.latest-item-value')).toHaveText('Protocol TXNo coin transfer');
+  await expect(rows.nth(5).locator('.latest-amount')).toHaveText('59.9 DFCN');
+});
+
+test('the transactions of an opened block are called what they are @smoke', async ({ page }) => {
+  const inBlock = (label: string, totalValueIn: number, totalValueOut: number, more: Record<string, unknown> = {}) => ({
+    txid: txid(label, 0), blockheight: TIP, blocktime: NOW, confirmations: 1, isCoinbase: false, totalValueIn, totalValueOut, fee: 0, ...more,
+  });
+  await page.clock.setFixedTime(new Date(NOW * 1000));
+  await stubApi(page, {
+    '/api/dashboard/overview': { success: true, data: { stats: { stakingReward: 500 }, blocks: BLOCKS, txs: TXS, transfers: TRANSFERS } },
+    [`/api/block/${TIP}/txs`]: {
+      success: true,
+      data: [
+        inBlock('cb', 0, 10_000, { isCoinbase: true, txType: 5 }), inBlock('cs', 25_000, 25_500, { txType: 0 }), inBlock('qc', 0, 0, { txType: 6 }),
+        inBlock('up', 500, 499.9999, { txType: 2 }), inBlock('re', 1_001_000, 1_000_999.9999, { txType: 1 }), inBlock('tr', 100, 99.9, { txType: 0 }),
+        // Indexed before the type was stored.
+        inBlock('old', 500, 499.9999),
+      ],
+      pagination: { page: 1, limit: 12, total: 7, pages: 1 },
+    },
+  });
+  await page.goto('/');
+  const first = blockList(page).locator('.latest-item-shell').first();
+  await first.locator('.latest-item-trigger').click();
+
+  await expect(first.locator('.latest-inline-badge')).toHaveText([
+    'MN Reward', 'Stake Reward', 'Protocol', 'MN update', 'MN registration', 'Transfer', 'Transfer',
+  ]);
 });
 
 test('when no transfer was found the list says so, and "All" still lists the latest transactions @smoke', async ({ page }) => {

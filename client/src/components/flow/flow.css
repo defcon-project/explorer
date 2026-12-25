@@ -438,6 +438,14 @@
       'block time toggle';
   }
 
+  /* Beside the name of a masternode's transaction there is no room for the ID: it gets a line of its own. */
+  .address-tx-row-line.named {
+    grid-template-areas:
+      'kind kind amount'
+      'txid txid toggle'
+      'block time toggle';
+  }
+
   /* An amount too long for the row breaks before its unit. */
   .address-tx-row-amount {
     white-space: normal;

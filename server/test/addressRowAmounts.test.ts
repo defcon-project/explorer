@@ -46,6 +46,52 @@ describe('what a transfer did to an address, in satoshis', () => {
   });
 });
 
+describe('a masternode\'s own transaction', () => {
+  const special = (txType: number | undefined, vin: unknown[], vout: unknown[]) =>
+    ({ isCoinbase: false, version: 3, txType, vin, vout }) as unknown as TxView;
+
+  it.each([
+    [1, 'MN registration'],
+    [2, 'MN update'],
+    [3, 'MN update'],
+    [4, 'MN revocation'],
+  ])('of type %i goes by its name in the lists, and stays among the transfers', (txType, label) => {
+    // Its fee was paid from the address, and the rest came back.
+    const update = special(txType, [input('5000')], [output('4000', ME)]);
+    expect(classifyTransaction(update, ME)).toMatchObject({ kind: 'transfer', label, tone: 'neutral', netSat: -sat(1000) });
+    expect(classifyTransaction(update)).toMatchObject({ kind: 'transfer', label, tone: 'neutral' });
+    // Also when it paid somebody else, and when the amount it spent is not known.
+    expect(classifyTransaction(special(txType, [input('5000')], [output('4000', OTHER)]), ME)).toMatchObject({ label, netSat: -sat(5000) });
+    expect(classifyTransaction(special(txType, [input(undefined)], [output('4000', ME)]), ME)).toMatchObject({ label, netSat: null });
+  });
+
+  it('is a payment like any other to an address that only gets coins from it', () => {
+    const registration = special(1, [input('5000', OTHER)], [output('4000', ME), output('900', OTHER)]);
+    expect(classifyTransaction(registration, ME)).toMatchObject({ label: 'Received', netSat: sat(4000) });
+    expect(classifyTransaction(registration, OTHER)).toMatchObject({ label: 'MN registration', netSat: -sat(4100) });
+  });
+
+  it('keeps its earlier label when its type is ordinary, has no name here, or was not stored', () => {
+    for (const txType of [0, 8, undefined]) {
+      const tx = special(txType, [input('5000')], [output('4000', ME)]);
+      expect(classifyTransaction(tx, ME)).toMatchObject({ kind: 'transfer', label: 'Self' });
+      expect(classifyTransaction(tx)).toMatchObject({ kind: 'transfer', label: 'Transfer' });
+    }
+  });
+});
+
+describe('a stake', () => {
+  const opening = (scriptPubKey: Record<string, unknown>) =>
+    transfer([input('5000')], [{ valueSat: '0', scriptPubKey }, output('5500', ME)]);
+
+  it('opens with an empty script; one that is not empty is no stake marker, whatever its type is called', () => {
+    expect(classifyTransaction(opening({ type: 'nonstandard', hex: '' }), ME).kind).toBe('stake');
+    // Lists that do not carry the scripts: the type has to do.
+    expect(classifyTransaction(opening({ type: 'nonstandard' }), ME).kind).toBe('stake');
+    expect(classifyTransaction(opening({ type: 'nonstandard', hex: '51' }), ME).kind).toBe('transfer');
+  });
+});
+
 describe('an output of several addresses', () => {
   const tx = transfer([input('900', OTHER)], [output('700', OTHER, ME), output('100', OTHER)]);
 

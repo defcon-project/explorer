@@ -45,9 +45,6 @@ type RpcMempoolEntry = {
 };
 
 type RpcRawTx = {
-  fee?: number;
-  size?: number;
-  time?: number;
   vout?: Array<Partial<Pick<RpcVout, 'value' | 'valueSat'>>>;
 };
 
@@ -99,6 +96,17 @@ async function getMempoolSnapshot(): Promise<{ info: RpcMempoolInfo; txids: stri
   }
 }
 
+/** The first transactions of the sample in full, for their amounts. Without an answer the list goes out without them. */
+async function rawTransactionsOf(txids: string[]): Promise<Record<string, unknown>> {
+  if (txids.length === 0) return {};
+  try {
+    return (await rpcService.getRawTransactionMulti(txids)) ?? {};
+  } catch (err) {
+    logger.debug('Could not fetch the sampled mempool transactions:', err);
+    return {};
+  }
+}
+
 // GET /api/mempool - Mempool overview + sample transactions
 router.get('/', withCachePolicy('short'), async (req: Request, res: Response) => {
   const limitParsed = parseMempoolLimitQuery(req.query as Record<string, unknown>, 20);
@@ -131,28 +139,18 @@ router.get('/', withCachePolicy('short'), async (req: Request, res: Response) =>
     const { info, txids } = await getMempoolSnapshot();
     const sample = txids.slice(0, Math.min(limit, 30));
 
-    const txs = await mapWithConcurrency(sample, MEMPOOL_CONCURRENCY, async (txid, index) => {
+    const rawTxs = rawTransactionsOf(sample.slice(0, MEMPOOL_RAW_TX_SAMPLE_LIMIT));
+
+    const txs = await mapWithConcurrency(sample, MEMPOOL_CONCURRENCY, async (txid) => {
       try {
         const entry = (await rpcService.getMempoolEntry(txid)) as RpcMempoolEntry;
-        let raw: RpcRawTx | null = null;
-        if (index < MEMPOOL_RAW_TX_SAMPLE_LIMIT) {
-          try {
-            raw = (await rpcService.getRawTransaction(txid, true)) as RpcRawTx;
-          } catch {
-            raw = null;
-          }
-        }
-
-        const fee =
-          entry?.fees?.base ??
-          entry?.fees?.modified ??
-          entry?.fee ??
-          raw?.fee ??
-          null;
-        const size = entry?.vsize ?? entry?.size ?? raw?.size ?? null;
-        const time = entry?.time ?? raw?.time ?? null;
-        const totalValueOut = Array.isArray(raw?.vout)
-          ? coinAmount(raw.vout.reduce((sum, vout) => sum + normalizeSat(vout?.valueSat, vout?.value), 0n))
+        const fee = entry?.fees?.base ?? entry?.fees?.modified ?? entry?.fee ?? null;
+        const size = entry?.vsize ?? entry?.size ?? null;
+        const time = entry?.time ?? null;
+        // The node's answer has the text "None" for a transaction it does not find.
+        const vouts = ((await rawTxs)[txid] as RpcRawTx | undefined)?.vout;
+        const totalValueOut = Array.isArray(vouts)
+          ? coinAmount(vouts.reduce((sum, vout) => sum + normalizeSat(vout?.valueSat, vout?.value), 0n))
           : null;
 
         return {

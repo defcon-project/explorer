@@ -67,4 +67,21 @@ describe('mempool routes', () => {
       txid: 'tx1',
     });
   });
+
+  // The route keeps an answer per limit, so each case asks with its own.
+  it.each([
+    ['small amounts', 11, [{ value: 0.1, valueSat: 10_000_000 }, { value: 0.2, valueSat: 20_000_000 }], 0.3],
+    // The first is 2^53 + 1 satoshis, which the node client hands over as text.
+    ['a very large amount', 12, [{ value: 90_071_992.54740993, valueSat: '9007199254740993' }, { value: 0.00000001, valueSat: 1 }], 90_071_992.54740994],
+    ['amounts without satoshis', 13, [{ value: 0.1 }, { value: 0.2 }], 0.3],
+  ])('GET /api/mempool adds up %s in whole satoshis', async (_name, limit, vout, total) => {
+    jest.spyOn(rpcService, 'getMempoolInfo').mockResolvedValue({ size: 1 });
+    jest.spyOn(rpcService, 'getRawMemPool').mockResolvedValue(['tx1']);
+    jest.spyOn(rpcService, 'getMempoolEntry').mockResolvedValue({});
+    jest.spyOn(rpcService, 'getRawTransaction').mockResolvedValue({ vout });
+
+    const res = await request(app).get('/api/mempool').query({ limit });
+
+    expect(res.body.data.txs[0].totalValueOut).toBe(total);
+  });
 });

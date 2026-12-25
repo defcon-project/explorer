@@ -90,6 +90,12 @@ Versioned namespace:
 - `/api/v1/network-noise/summary` (public) and `/api/v1/network-noise/ingest` (per-node bearer token)
 - `/api/v1/migration/*`
 
+### Amounts
+
+A field whose name ends in `Sat` holds whole satoshis as a string and is exact. The same name without it
+holds DFCN as a JSON number, and above 90,071,992.54740991 DFCN (2^53 - 1 satoshis) its last digit can be
+off, so calculate with the `Sat` field. `/api/ai/*` names its amounts differently (see below).
+
 ### Masternode and stake parts of the block reward
 
 `/api/v1/blocks/latest` (`rewardSplit`), `/api/v1/rewards/current` and the stake reward in

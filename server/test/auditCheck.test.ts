@@ -52,7 +52,9 @@ const MODERATE = { id: 'GHSA-g3hv-75wg-m249', name: 'minimatch', severity: 'mode
 const allow = (id: string, until = '2027-01-31', extra: Record<string, unknown> = {}) =>
   ({ id, package: 'zod', reason: 'needs a major upgrade', until, ...extra });
 
-describe('the dependency audit check', () => {
+// Each check is a Node process of its own, and one test starts eight of them: on a busy machine that
+// can take longer than the usual five seconds.
+describe('the dependency audit check', { timeout: 30_000 }, () => {
   let dir: string;
 
   beforeEach(() => {

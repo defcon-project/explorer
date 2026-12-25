@@ -21,6 +21,26 @@ const CACHE_TTL_MS: Record<string, number> = {
 
 type CacheEntry = { value: unknown; atMs: number };
 
+// The node writes amounts as JSON numbers. A JavaScript number holds whole satoshis only up to
+// 2^53 - 1 (90,071,992.54740991 DFCN) and an output may hold more, so a larger `valueSat` is taken
+// from the text as a string, with all its digits. A quote inside a JSON text is always escaped, so
+// this matches the field itself and never the same characters in somebody's text.
+const LONG_SATOSHI_FIELD = /("valueSat"\s*:\s*)(\d{16,})(?![\d.eE])/g;
+
+/** The node's answer as JSON, without losing a digit of an amount. A body that is not JSON stays text. */
+function parseRpcBody(body: unknown): unknown {
+  if (typeof body !== 'string') return body;
+  try {
+    return JSON.parse(
+      body.replace(LONG_SATOSHI_FIELD, (field: string, name: string, digits: string) =>
+        Number.isSafeInteger(Number(digits)) ? field : `${name}"${digits}"`
+      )
+    );
+  } catch {
+    return body;
+  }
+}
+
 class RpcService {
   private client: AxiosInstance;
   private requestId = 0;
@@ -49,6 +69,7 @@ class RpcService {
       },
       headers: { 'Content-Type': 'application/json' },
       timeout: config.rpc.timeout,
+      transformResponse: parseRpcBody,
       // Keep-alive avoids fd-exhaustion under bursty load: every dashboard
       // request can fan out 4-6 RPC calls; without pooling each opens a new
       // TCP connection. maxSockets caps concurrent in-flight requests.

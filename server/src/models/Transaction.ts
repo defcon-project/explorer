@@ -117,7 +117,7 @@ transactionSchema.index({ isCoinbase: 1, 'vout.scriptPubKey.addresses': 1 });
 
 // The special transactions about one masternode, newest first. Only those are in it: a few among all.
 transactionSchema.index(
-  { 'special.proTxHash': 1, blockheight: -1 },
+  { 'special.proTxHash': 1, blockheight: -1, _id: -1 },
   { name: 'masternode_changes', partialFilterExpression: { 'special.proTxHash': { $exists: true } } }
 );
 

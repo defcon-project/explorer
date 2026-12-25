@@ -48,15 +48,20 @@ export function firstTypedHeight(): Promise<number | null> {
   });
 }
 
+/** The newest changes of a masternode, one more than are listed; of one block, the later one first. */
+export function newestChanges(proTxHash: string) {
+  return Transaction.find({ 'special.proTxHash': proTxHash, txid: { $ne: proTxHash } })
+    // Transactions are stored in the order of their block, which decides between two of the same block.
+    .sort({ blockheight: -1, _id: -1 })
+    .limit(MAX_CHANGES + 1);
+}
+
 async function readHistory(proTxHash: string, registeredHeight: number | null): Promise<MasternodeHistoryContract> {
   const [registration, found, typedFrom] = await Promise.all([
     // A masternode is known by the transaction that registered it.
     Transaction.findOne({ txid: proTxHash }).select({ txid: 1, blockhash: 1, blockheight: 1, blocktime: 1, version: 1, txType: 1, special: 1, _id: 0 })
       .lean<{ txid: string; blockhash: string; blockheight: number; blocktime: number; version?: number; txType?: number; special?: SpecialTxContract }>(),
-    Transaction.find({ 'special.proTxHash': proTxHash, txid: { $ne: proTxHash } })
-      // Transactions are stored in the order of their block, which decides between two of the same block.
-      .sort({ blockheight: -1, _id: -1 })
-      .limit(MAX_CHANGES + 1)
+    newestChanges(proTxHash)
       .select({ txid: 1, blockheight: 1, blocktime: 1, special: 1, _id: 0 })
       .lean<StoredChange[]>(),
     firstTypedHeight(),

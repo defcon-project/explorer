@@ -10,6 +10,7 @@ import masternodesV1Routes from '../src/routes/v1/masternodes.v1.routes';
 import { bumpChainEpoch } from '../src/services/chainEpoch.service';
 import { invalidateChainTip } from '../src/services/chainTip.service';
 import * as masternodeService from '../src/services/masternode.service';
+import { newestChanges } from '../src/services/masternodeHistory.service';
 import { rpcService } from '../src/services/rpc.service';
 import { forgetSpecialTxForTests } from '../src/services/specialTx.service';
 import { ADDRESS, PRO_TX, coinbase, hex64, register, revoke, updateRegistrar, updateService } from './fixtures/specialTxs';
@@ -97,10 +98,11 @@ describe.skipIf(!baseUri)('the history of a masternode, with disposable MongoDB'
   it('gives two changes of one block in the order of the block, the later one first', async () => {
     await index(20, 0, [
       stored(register(), 10),
-      stored({ ...updateService(), txid: hex64('zz-first') }, 15),
-      stored({ ...revoke(), txid: hex64('aa-second') }, 15),
+      // The second one has the smaller txid: an order by txid would turn them round.
+      stored({ ...updateService(), txid: hex64('change-b') }, 15),
+      stored({ ...revoke(), txid: hex64('change-a') }, 15),
     ]);
-    expect((await history()).changes.map((change: { txid: string }) => change.txid)).toEqual([hex64('aa-second'), hex64('zz-first')]);
+    expect((await history()).changes.map((change: { txid: string }) => change.txid)).toEqual([hex64('change-a'), hex64('change-b')]);
   });
 
   it('lists the newest 200 changes, and says from which block on the list is complete', async () => {
@@ -160,9 +162,13 @@ describe.skipIf(!baseUri)('the history of a masternode, with disposable MongoDB'
   });
 
   it('reads the changes from an index that holds only transactions about a masternode', async () => {
-    await index(3, 0, [stored(register(), 1), stored(revoke(), 2)]);
-    const plan = JSON.stringify(await Transaction.find({ 'special.proTxHash': PRO_TX, txid: { $ne: PRO_TX } }).sort({ blockheight: -1, _id: -1 }).explain('executionStats'));
+    await index(320, 0, [stored(register(), 1), ...Array.from({ length: 300 }, (_, n) => stored({ ...updateService(), txid: hex64(`update-${n}`) }, 2 + n))]);
+    const { queryPlanner, executionStats } = await newestChanges(PRO_TX).explain('executionStats') as unknown as
+      { queryPlanner: { winningPlan: unknown }; executionStats: { totalKeysExamined: number } };
+    const plan = JSON.stringify(queryPlanner.winningPlan);
     expect(plan).toContain('"indexName":"masternode_changes"');
-    expect(plan).not.toContain('COLLSCAN');
+    // The order comes from the index too: of the 300 changes no more are read than are listed, and one.
+    expect(plan).not.toContain('"stage":"SORT"');
+    expect(executionStats.totalKeysExamined).toBe(201);
   });
 });

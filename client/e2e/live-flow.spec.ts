@@ -249,8 +249,8 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
 /** With the rows on the page, the card is further below the window than counts as near, and the chart's code is not asked for. */
 async function expectChartLeftAlone(page: Page, chartRequests: string[]) {
   await expect(page.locator('.latest-item-shell')).toHaveCount(10);
-  const top = (await page.locator('.flow-card').boundingBox())!.y;
-  expect(top).toBeGreaterThan(page.viewportSize()!.height + NEAR_MARGIN);
+  // Until the browser has drawn the lists they have a stand-in height (content-visibility), and the card is higher up.
+  await expect.poll(async () => (await page.locator('.flow-card').boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height + NEAR_MARGIN);
   await page.clock.runFor(1_000);
   await settle();
   expect(chartRequests).toEqual([]);

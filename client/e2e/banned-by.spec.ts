@@ -129,6 +129,35 @@ test('observation pagination is manual and preserves exact anchors @smoke', asyn
   await expect(panel(page).getByRole('button', { name: 'Next observations' })).toBeDisabled();
 });
 
+test('observations opened, turned or asked for again later than the page was drawn are shown, and old ones are not @smoke', async ({ page }) => {
+  await page.clock.install({ time: new Date() });
+  // What the server says is as old as `age`, by the clock of the page.
+  let age = 0;
+  await stubApi(page, { [path]: { success: true, data: fixture() } });
+  await page.route(`**${observationsPath}*`, async (route) => {
+    const data = observations(), now = await page.evaluate(() => Date.now());
+    data.generatedAt = new Date(now - age).toISOString(); data.page = Number(new URL(route.request().url()).searchParams.get('page')); data.total = 21;
+    data.events[0].observerNodeIds = [data.page === 1 ? 'seed-one' : 'next-page'];
+    await route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto(url); await expect(panel(page).locator('.ban-proof')).toBeVisible();
+
+  // The panel is drawn again every 15 seconds, and when another request of the page is answered or given up. After ten
+  // seconds those are over. At 22 the last drawing is seven seconds old, and the next one is eight away.
+  await page.clock.runFor(10_000);
+  await page.waitForLoadState('networkidle');
+  await page.clock.runFor(12_000);
+  await panel(page).getByText('4. Observations · 2 distinct reporters · unverified', { exact: true }).click();
+  await expect(panel(page)).toContainText('seed-one');
+  await panel(page).getByRole('button', { name: 'Next observations' }).click();
+  await expect(panel(page)).toContainText('next-page');
+
+  age = 240_000;
+  await panel(page).getByRole('button', { name: 'Refresh observations' }).click();
+  await expect(panel(page).getByRole('status')).toContainText('Observations unavailable');
+  await expect(panel(page)).not.toContainText('next-page');
+});
+
 test('failed refresh retracts an existing cause and wrong observation anchors never appear @smoke', async ({ page }) => {
   const logs = observations(); logs.events[0].eventBlockHash = 'a'.repeat(64);
   await stubApi(page, { [path]: { success: true, data: fixture() }, [observationsPath]: { success: true, data: logs } });

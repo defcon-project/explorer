@@ -127,6 +127,7 @@ function Details({ entry }: { entry: TimelineEntry }) {
       {details.map(({ label, text, href, full }) => (
         <span key={label} className="mnd-detail">
           {label} {href ? <Link to={href} className="mono" title={full}>{text}</Link> : <span className="mono" title={full}>{text}</span>}
+          <OwnLabel id={full} />
         </span>
       ))}
       {recovered && (
@@ -249,7 +250,8 @@ function MasternodeDetailView({ proTxHash }: { proTxHash: string }) {
 
   if (!valid) return <NotFound proTxHash={proTxHash} invalid />;
   if (detailQuery.isPending) return <StatePanel title="Loading masternode..." />;
-  if (detailQuery.isError) {
+  // The page is asked for again with every block: a refresh that fails leaves what it shows.
+  if (detailQuery.isError && detailQuery.data === undefined) {
     return (
       <StatePanel
         tone="danger"

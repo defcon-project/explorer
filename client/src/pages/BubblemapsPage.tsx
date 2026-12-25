@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import ForceGraph2D from 'react-force-graph-2d';
+import { isAddress } from '@defcon/shared';
 import {
   HiOutlineMagnifyingGlass,
   HiOutlineShare,
@@ -42,11 +43,6 @@ const GROUP_COLORS = [
 
 const NODE_LIMIT_OPTIONS = [80, 120, 160, 220];
 
-function looksLikeAddress(input: string): boolean {
-  const normalized = input.trim();
-  return normalized.length >= 26 && normalized.length <= 35 && /^[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]+$/.test(normalized);
-}
-
 function resolveNodeColor(node: GraphNode): string {
   if (node.isRoot) return '#7ab9ff';
   return GROUP_COLORS[Math.abs(node.group) % GROUP_COLORS.length];
@@ -78,7 +74,7 @@ export default function BubblemapsPage() {
   const [queryMaxNodes, setQueryMaxNodes] = useState(initialNodes);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialAddress || null);
 
-  const queryEnabled = looksLikeAddress(queryAddress);
+  const queryEnabled = isAddress(queryAddress.trim());
   const graphQuery = useQuery({
     queryKey: ['address-graph', queryAddress, queryDepth, queryMaxNodes],
     queryFn: () =>
@@ -156,7 +152,7 @@ export default function BubblemapsPage() {
 
   const submitSearch = () => {
     const normalized = addressInput.trim();
-    if (!looksLikeAddress(normalized)) return;
+    if (!isAddress(normalized)) return;
     setQueryAddress(normalized);
     setQueryDepth(depthInput);
     setQueryMaxNodes(maxNodesInput);
@@ -224,7 +220,7 @@ export default function BubblemapsPage() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!looksLikeAddress(addressInput.trim())}
+            disabled={!isAddress(addressInput.trim())}
             onClick={submitSearch}
           >
             Analyze

@@ -2,11 +2,11 @@ import { Router, Request, Response } from 'express';
 import { Block } from '../models/Block';
 import { Transaction } from '../models/Transaction';
 import { Address } from '../models/Address';
-import { COIN } from '@defcon/shared';
 import { searchApiResponseSchema, type SearchApiResponse } from '@defcon/shared/dist/contracts';
 import { config } from '../config';
 import { skipCache, withCachePolicy } from '../middleware/cachePolicy';
 import { txWatchService } from '../services/txWatch.service';
+import { isNetworkAddress } from '../utils/address';
 import { createChainCache } from '../utils/chainCache';
 import {
   firstValidationIssueMessage,
@@ -17,8 +17,6 @@ import {
 
 const router = Router();
 
-// Base58 character set (no 0, O, I, l)
-const BASE58_RE = /^[123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]+$/;
 const HEX64_RE = /^[a-fA-F0-9]{64}$/;
 const NUMERIC_RE = /^\d+$/;
 
@@ -33,15 +31,6 @@ const searchCache = createChainCache<string, SearchPayload>({
   staleMs: SEARCH_STALE_MAX_MS,
   maxEntries: 256,
 });
-
-function isValidAddressFormat(q: string): boolean {
-  return (
-    q.length >= 26 &&
-    q.length <= 35 &&
-    q.startsWith(COIN.ADDRESS_PREFIX) &&
-    BASE58_RE.test(q)
-  );
-}
 
 function createSearchPayload(data: unknown): SearchApiResponse {
   return searchApiResponseSchema.parse({ success: true, data });
@@ -73,8 +62,8 @@ async function performSearch(q: string): Promise<SearchPayload> {
     }
   }
 
-  // Address (valid Base58 format with correct prefix only)
-  if (isValidAddressFormat(q)) {
+  // Address, of a key or of a script
+  if (isNetworkAddress(q)) {
     const address = await Address.findOne({ address: q }).select({ address: 1 }).lean();
     if (address) {
       return createSearchPayload({ type: 'address', matchedBy: 'address', result: address });

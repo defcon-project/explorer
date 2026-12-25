@@ -87,7 +87,7 @@ describe('search routes', () => {
   });
 
   it('GET /api/search keeps the letter case of an address', async () => {
-    const address = 'DAbCdEfGhJkLmNpQrStUvWxYz123456789';
+    const address = 'DGK3yNxxedc2pvaPPwTbVBey2NmFC8FUGZ';
     const addressSpy = jest.spyOn(Address, 'findOne').mockReturnValue(mockSelectedFindOne({ address }) as never);
 
     const res = await request(app).get('/api/search').query({ q: address });
@@ -97,8 +97,26 @@ describe('search routes', () => {
     expect(res.body).toMatchObject({ success: true, data: { type: 'address', result: { address } } });
   });
 
+  it.each(['AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW6', '9xS824QLL9LCpYBk5r8yThrArLptB8pVYv'])('GET /api/search finds the script address %s', async (address) => {
+    const addressSpy = jest.spyOn(Address, 'findOne').mockReturnValue(mockSelectedFindOne({ address }) as never);
+
+    const res = await request(app).get('/api/search').query({ q: address });
+
+    expect(addressSpy).toHaveBeenCalledWith({ address });
+    expect({ status: res.status, data: res.body.data }).toEqual({ status: 200, data: { type: 'address', matchedBy: 'address', result: { address } } });
+  });
+
+  it('GET /api/search does not look for an address with a wrong checksum', async () => {
+    const addressSpy = jest.spyOn(Address, 'findOne');
+
+    const res = await request(app).get('/api/search').query({ q: 'AC2zvtqVV5F3SLuCx8hNXmJupiGkXXefW7' });
+
+    expect(res.status).toBe(404);
+    expect(addressSpy).not.toHaveBeenCalled();
+  });
+
   it('GET /api/search returns 404 when address format is valid but not found', async () => {
-    const address = 'D11111111111111111111111111';
+    const address = 'DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj';
     jest.spyOn(Address, 'findOne').mockReturnValue(mockSelectedFindOne(null) as never);
 
     const res = await request(app).get('/api/search').query({ q: address });

@@ -942,7 +942,7 @@ export const openApiDocument: OpenApiDocument = {
         name: 'address',
         in: 'path',
         required: true,
-        description: 'Base58 chain address',
+        description: 'Base58Check address of a key (P2PKH, starts with D) or of a script (P2SH, starts with A or 9)',
         schema: { type: 'string', minLength: 26, maxLength: 35 },
       },
       MasternodeId: {

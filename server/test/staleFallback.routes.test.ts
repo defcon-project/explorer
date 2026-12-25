@@ -44,7 +44,7 @@ describe('stale response fallback', () => {
     const find = vi.spyOn(Transaction, 'find').mockReturnValue(query([]) as never);
     vi.spyOn(Address, 'find').mockReturnValue(query([]) as never);
     const aggregate = vi.spyOn(Transaction, 'aggregate').mockResolvedValue([]);
-    const url = `/address/D11111111111111111111111111/${kind}`;
+    const url = `/address/DNSSwp3CWfyus5h8TSBvJHFoTUASQCF8Rj/${kind}`;
     const first = await request(app).get(url);
     expect(first.status).toBe(200);
     now += 21000;

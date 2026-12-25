@@ -1,5 +1,6 @@
 export * from './types';
 export * from './constants';
+export * from './address';
 export { expectedBlockTimeMs } from './blockTime';
 export { banAttributionApiResponseSchema } from './contracts/banAttribution';
 export { poseObservedEventsApiResponseSchema } from './contracts/poseTelemetry';

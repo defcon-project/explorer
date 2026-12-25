@@ -8,6 +8,7 @@
   "amount_format": "integer string",
   "satoshi_per_coin": 100000000,
   "address_prefix": "D",
+  "script_address_prefixes": ["9", "A"],
   "docs": {
     "llms_txt": "https://deftrack.xyz/llms.txt",
     "llms_full_txt": "https://deftrack.xyz/llms-full.txt",
@@ -23,7 +24,7 @@
         {
           "name": "q",
           "required": true,
-          "description": "A DeFCoN address (starts with D), a 64-char hex hash (tx or block), or a block height integer."
+          "description": "A DeFCoN address (starts with D, or with A or 9 for a script address), a 64-char hex hash (tx or block), or a block height integer."
         }
       ],
       "examples": [

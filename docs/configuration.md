@@ -57,8 +57,9 @@ Also set these in production:
   - `RATE_LIMIT_MAX_PER_MINUTE` (default `1200`)
   - `RATE_LIMIT_IP_HEADERS` (default `cf-connecting-ip,x-real-ip`)
 - Address:
-  - `P2PKH_VERSION` (optional Base58Check P2PKH version byte, used to derive addresses for legacy P2PK
-    outputs; inferred from the chain when unset)
+  - `P2PKH_VERSION` (optional Base58Check P2PKH version byte: 30 on the mainnet, 55 on the devnet). It names the
+    network whose addresses the API takes, those of scripts (P2SH: 22 and 10) included; the mainnet when unset. With any other value, scripts keep the mainnet's 22.
+    It is also used to derive addresses for legacy P2PK outputs, and there inferred from the chain when unset.
 - Sync:
   - `SYNC_INTERVAL_MS`, `REORG_MAX_DEPTH`, `ALLOW_DB_WIPE`, `AUTO_WIPE_MAX_DOCS`
 - Cache and polling:

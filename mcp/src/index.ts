@@ -48,7 +48,7 @@ const server = new McpServer({
 server.tool(
   'lookup',
   'Look up a DeFCoN address balance, transaction, or block on deftrack.xyz. ' +
-  'Accepts: a DeFCoN address (starts with D, 26–34 chars), a 64-char hex hash (tx or block), ' +
+  'Accepts: a DeFCoN address (starts with D, or with A or 9 for a script address; 26–34 chars), a 64-char hex hash (tx or block), ' +
   'or a block height integer. Amount fields are integer strings in satoshis ' +
   '(1 DFCN = 100,000,000 satoshis).',
   { q: z.string().min(1).describe('DeFCoN address, tx/block hash, or block height') },

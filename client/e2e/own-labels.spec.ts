@@ -178,13 +178,13 @@ test('a name stands beside the identifier on every page, and leaves the browser 
   expect(sent.filter((request) => /Cold|Exchange|Old|Node(%20|\+| )3/.test(request))).toEqual([]);
 });
 
-test('in the masternode table of a window with little room, a name takes none from the other columns @smoke', async ({ page }) => {
+test('in the masternode table a name takes no room from the other columns @smoke', async ({ page }) => {
   await stub(page);
   await page.addInitScript(([key, labels]) => window.localStorage.setItem(key, labels), [LABELS_KEY, JSON.stringify({ [ADDRESS]: 'Cold wallet', [PRO_TX]: 'Node 3' })] as const);
   await page.goto('/masternodes');
   await expect(page.locator('.mn-table .own-label')).toHaveText(['Node 3', 'Cold wallet']);
-  // From where the cards become a table to where the table has room for a name beside its identifier.
-  for (const width of [901, 1000, 1120]) {
+  // Windows wide enough for the table to be a table, not cards.
+  for (const width of [1121, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     const [named, unnamed] = await page.locator('.mn-table tbody tr').first().evaluate((row) => {
       const columns = () => Array.from(row.children, (cell) => Math.round(cell.getBoundingClientRect().width));

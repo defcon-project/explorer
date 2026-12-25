@@ -32,10 +32,11 @@
   font-size: 0.9rem;
 }
 
-/* The cells of these tables keep their text on one line on a phone, some of them always: beside the
-   identifier a name would run into the next column, so it stands below. */
+/* In these tables a name stands below its identifier. Beside it, it would run into the next column (the
+   cells of the first two keep their text on one line), or take its room from the other columns. */
 .mnh-table td > .own-label,
-.ppw-table td > .own-label {
+.ppw-table td > .own-label,
+.mn-table .own-label {
   display: block;
   width: fit-content;
 }
@@ -70,14 +71,9 @@
   white-space: nowrap;
 }
 
-/* On a narrow screen the masternode table turns into cards: a long name must not push the star out of
-   its line, and the cells of the cards swallow the space between an identifier and its name. */
+/* On a narrow screen the masternode table turns into cards, whose cells swallow the space between an
+   identifier and its name. */
 @media (max-width: 1120px) {
-  .mn-table .own-label {
-    display: block;
-    width: fit-content;
-  }
-
   .mn-table .mn-col-payout > a:has(+ .own-label) {
     margin-right: 0.45rem;
   }

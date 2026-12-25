@@ -454,8 +454,12 @@ router.get('/health', withCachePolicy('short'), async (req: Request, res: Respon
     const recentCriticalEnriched = (recentCritical as Array<Record<string, unknown> & { nodeId: string }>).map(
       (e) => {
         const live = liveById.get(e.nodeId);
+        // The node id is the collateral, which can be registered again: an event from before that is not
+        // about the masternode that has it today.
+        const sameNode = typeof live?.registeredAt === 'number' && new Date(e.detectedAt as Date).getTime() >= live.registeredAt * 1000;
         return serializeMasternodeEvent({
           ...e,
+          proTxHash: e.proTxHash ?? (sameNode ? live.proTxHash : null) ?? null,
           ip: live?.ip ?? null,
           countryCode: live?.countryCode ?? 'UNK',
           countryName: live?.countryName ?? 'Unknown',

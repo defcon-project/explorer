@@ -31,6 +31,7 @@ import {
 } from 'recharts';
 import { fetchBanWaveAnalysis } from '../services/api';
 import { BanTypeShareKpi } from '../components/BanTypeShareKpi';
+import OwnLabel from '../components/ui/OwnLabel';
 import { useChartAnimation } from '../utils/chartAnimation';
 import { formatNumber, truncateHash } from '../utils/formatters';
 import type { BanWaveAnalysisView, BanWaveDetail } from '../types/api';
@@ -615,7 +616,7 @@ export function BanDetectionPage() {
             <tbody>{pagedNodes.map((node) => <tr key={node.proTxHash || node.nodeId}>
               <td className="mnh-mono"><Link to={nodePermalink(node.proTxHash || node.service || node.nodeId)}>{node.service || 'Unknown service'}</Link>{isProTxHash(node.proTxHash)
                 ? <div className="mnh-meta-line"><Link to={masternodePath(node.proTxHash)} title={`Open the masternode page: ${node.proTxHash}`}>{truncateHash(node.proTxHash, 8)}</Link></div>
-                : <div title={node.proTxHash || node.nodeId} className="mnh-meta-line">{truncateHash(node.proTxHash || node.nodeId, 8)}</div>}</td>
+                : <div title={node.proTxHash || node.nodeId} className="mnh-meta-line">{truncateHash(node.proTxHash || node.nodeId, 8)}</div>}<OwnLabel id={node.proTxHash} /></td>
               <td>{node.banCount}</td>
               <td>{node.lastBanHeight != null ? <Link to={`/block/${node.lastBanHeight}`}>{formatNumber(node.lastBanHeight)}</Link> : 'Unknown'}</td>
               <td><TimeText value={node.lastBanAt} /></td>
@@ -764,6 +765,7 @@ function WaveCard({ wave }: { wave: BanWaveDetail }) {
                     </td>
                     <td className="mnh-mono" title={n.nodeId}>
                       {truncateHash(n.proTxHash || n.nodeId, 6)}
+                      <OwnLabel id={n.proTxHash} />
                     </td>
                     <td>
                       <span className="badge">{n.recoveryTransition || `${n.previousStatus || 'POSE_BAN_HEIGHT'} -> POSE_BANNED`}</span>
@@ -793,6 +795,7 @@ function WaveCard({ wave }: { wave: BanWaveDetail }) {
                       ) : (
                         <span className="mnh-meta-line">-</span>
                       )}
+                      <OwnLabel id={n.payoutAddress} />
                     </td>
                   </tr>
                 ))}

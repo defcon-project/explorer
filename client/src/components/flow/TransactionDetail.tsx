@@ -4,6 +4,7 @@ import type { ChainRecord } from '../../hooks/useChainRecord';
 import type { TxView } from '../../types/api';
 import { formatBytes, formatNumber, truncateHash } from '../../utils/formatters';
 import { addressPath, blockPath, txPath } from '../../utils/routes';
+import OwnLabel from '../ui/OwnLabel';
 import TimeText from '../ui/TimeText';
 import { formatSats, formatSatsAmount, toSats } from '../../utils/sats';
 import { buildTxIoTable, type TxIoRow } from './txDetailModel';
@@ -34,6 +35,7 @@ function IoRow({ row }: { row: TxIoRow }) {
                 <Link to={addressPath(address)} className="hash mono" title={address}>
                   {truncateHash(address, ADDRESS_CHARS)}
                 </Link>
+                <OwnLabel id={address} />
               </li>
             ))}
           </ul>

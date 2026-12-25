@@ -5,6 +5,7 @@ import { formatAge, formatNumber, truncateHash } from '../utils/formatters';
 import { useCursorPages } from '../hooks/useCursorPages';
 import ChainLockBadge from '../components/ui/ChainLockBadge';
 import CursorPager from '../components/ui/CursorPager';
+import OwnLabel from '../components/ui/OwnLabel';
 import StatePanel from '../components/ui/StatePanel';
 import { getErrorMessage } from '../components/flow/flowModel';
 import './PageStyles.css';
@@ -94,9 +95,12 @@ export default function BlocksPage() {
                     {/* The staker (or premine miner) read from the chain; minedBy is the masternode the block paid. */}
                     <td className="mono">
                       {block.producer ? (
-                        <Link to={addressPath(block.producer.address)} className="hash mono" title={block.producer.address}>
-                          {truncateHash(block.producer.address, 12)}
-                        </Link>
+                        <>
+                          <Link to={addressPath(block.producer.address)} className="hash mono" title={block.producer.address}>
+                            {truncateHash(block.producer.address, 12)}
+                          </Link>
+                          <OwnLabel id={block.producer.address} />
+                        </>
                       ) : (
                         <span className="text-muted">Unknown</span>
                       )}

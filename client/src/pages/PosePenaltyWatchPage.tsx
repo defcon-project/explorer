@@ -8,6 +8,7 @@ import {
 } from 'react-icons/hi2';
 import { fetchMasternodeHealth } from '../services/api';
 import { formatNumber, truncateHash } from '../utils/formatters';
+import OwnLabel from '../components/ui/OwnLabel';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import './PageStyles.css';
 import './PosePenaltyWatchPage.css';
@@ -144,6 +145,7 @@ export default function PosePenaltyWatchPage() {
                       </td>
                       <td className="mono" title={row.proTxHash || row.nodeId}>
                         {truncateHash(row.proTxHash || row.nodeId, 6)}
+                        <OwnLabel id={row.proTxHash} />
                       </td>
                       <td>
                         {row.payoutAddress ? (
@@ -153,6 +155,7 @@ export default function PosePenaltyWatchPage() {
                         ) : (
                           <span className="ppw-muted">-</span>
                         )}
+                        <OwnLabel id={row.payoutAddress} />
                       </td>
                     </tr>
                   );

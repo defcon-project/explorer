@@ -31,6 +31,7 @@ import ChainLockBadge from '../components/ui/ChainLockBadge';
 import FilterChips, { type FilterChipOption } from '../components/ui/FilterChips';
 import ChartBoundary from '../components/dashboard/ChartBoundary';
 import MyMasternodesBand from '../components/dashboard/MyMasternodesBand';
+import OwnLabel from '../components/ui/OwnLabel';
 import StatePanel from '../components/ui/StatePanel';
 import TimeText from '../components/ui/TimeText';
 import { bootDataReadAt } from '../utils/bootData';
@@ -257,6 +258,7 @@ function LatestBlockRow({ block, stakeRewardPerBlock, isExpanded, onToggle, pric
           <div className="latest-item-secondary">
             <span className="latest-time">{formatAge(block.time)}</span>
             <span className="latest-producer" title={producer.title}>{producer.text}</span>
+            <OwnLabel id={block.producer?.address} />
           </div>
         </div>
         <span className="latest-expand-icon" aria-hidden="true">

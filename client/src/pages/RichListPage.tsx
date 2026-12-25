@@ -5,6 +5,7 @@ import { fetchRichList, fetchDistribution, fetchStats } from '../services/api';
 import { formatNumber, truncateHash, formatAge, formatDate } from '../utils/formatters';
 import { usePageVisibility } from '../hooks/usePageVisibility';
 import { usePagedQuery } from '../hooks/usePagedQuery';
+import OwnLabel from '../components/ui/OwnLabel';
 import Pager from '../components/ui/Pager';
 import StatePanel from '../components/ui/StatePanel';
 import RefreshFailedNote from '../components/ui/RefreshFailedNote';
@@ -140,6 +141,7 @@ export default function RichListPage() {
                         <Link to={addressPath(entry.address)} className="hash mono">
                           {truncateHash(entry.address, 12)}
                         </Link>
+                        <OwnLabel id={entry.address} />
                       </td>
                       <td className="mono" style={{ fontWeight: 600 }}>
                         {formatNumber(entry.balance, 2)}

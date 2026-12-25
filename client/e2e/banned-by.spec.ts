@@ -53,6 +53,14 @@ test('selected historical ban drills into scoring, commitment and exact unverifi
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('the visitor\'s own name stands beside the masternode, in the headline and in the evidence @smoke', async ({ page }) => {
+  await page.addInitScript(([node]) => window.localStorage.setItem('deftrack-own-labels', JSON.stringify({ [node]: 'Node 3' })), [id] as const);
+  await stubApi(page, { [path]: { success: true, data: fixture() } });
+  await page.goto(url);
+  await expect(panel(page).locator('.own-label')).toHaveText(['Node 3', 'Node 3']);
+  await expect(panel(page).locator('.ban-proof p').filter({ hasText: 'Node:' })).toHaveText(`Node: ${id} Node 3`);
+});
+
 test('row selection creates a shareable ban permalink without querying every node @smoke', async ({ page }) => {
   const f = fixture(), at = f.generatedAt, requests: URL[] = [];
   page.on('request', r => { if (r.url().includes(path)) requests.push(new URL(r.url())); });

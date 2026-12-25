@@ -26,6 +26,7 @@ import {
 import { fetchMasternodeHealth } from '../services/api';
 import { useChartAnimation } from '../utils/chartAnimation';
 import { formatNumber, truncateHash } from '../utils/formatters';
+import OwnLabel from '../components/ui/OwnLabel';
 import TimeText from '../components/ui/TimeText';
 import type { MasternodeHealthView } from '../types/api';
 import { usePageVisibility } from '../hooks/usePageVisibility';
@@ -370,6 +371,7 @@ export default function MasternodeHealthPage() {
                       {truncateHash(o.proTxHash || o.nodeId, 6)}
                     </Link>
                     <div className="mnh-meta-line mnh-mono">{o.lastService || '—'}</div>
+                    <OwnLabel id={o.proTxHash} />
                   </td>
                   <td>
                     {o.countryCode !== 'UNK' ? `${o.countryCode}` : '—'}
@@ -440,7 +442,7 @@ export default function MasternodeHealthPage() {
                       <TimeText value={e.detectedAt} />
                     </div>
                   </td>
-                  <td className="mnh-mono">{truncateHash(e.nodeId, 6)}</td>
+                  <td className="mnh-mono">{truncateHash(e.nodeId, 6)}<OwnLabel id={e.proTxHash} /></td>
                   <td className="mnh-mono">{e.service || '—'}</td>
                   <td>
                     <span
@@ -537,6 +539,7 @@ export default function MasternodeHealthPage() {
                           {truncateHash(p.proTxHash || p.nodeId, 6)}
                         </span>
                         <div className="mnh-meta-line mnh-mono">{p.service || '—'}</div>
+                        <OwnLabel id={p.proTxHash} />
                       </td>
                       <td>
                         {p.countryCode !== 'UNK' ? p.countryCode : '—'}
@@ -561,6 +564,7 @@ export default function MasternodeHealthPage() {
                         ) : (
                           <span className="mnh-meta-line">—</span>
                         )}
+                        <OwnLabel id={p.payoutAddress} />
                       </td>
                     </tr>
                   );
@@ -658,6 +662,7 @@ function ClusterList({
               >
                 {truncateHash(n.proTxHash || n.nodeId, 5)}
                 {n.countryCode !== 'UNK' && ` · ${n.countryCode}`}
+                <OwnLabel id={n.proTxHash} />
               </span>
             ))}
           </div>

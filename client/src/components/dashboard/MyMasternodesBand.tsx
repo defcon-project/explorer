@@ -9,6 +9,7 @@ import { masternodePath } from '../../utils/routes';
 import { statusName, statusTone } from '../../pages/masternodes/nodeEvents';
 import StatePanel from '../ui/StatePanel';
 import TimeText from '../ui/TimeText';
+import OwnLabel from '../ui/OwnLabel';
 import { BAND_MAX_ITEMS, starredNodes, statusCounts, type StarredNode } from './myMasternodesModel';
 import './MyMasternodesBand.css';
 
@@ -20,7 +21,12 @@ function statusLabel(node: StarredNode): string {
   return statusName(node.status);
 }
 
+/** What stands after the service: the visitor's own name for the node, if it has one, and its status. */
 function StatusBadge({ node }: { node: StarredNode }) {
+  return <><OwnLabel id={node.proTxHash} /><Status node={node} /></>;
+}
+
+function Status({ node }: { node: StarredNode }) {
   if (node.state === 'missing') {
     return (
       <span className="badge" title="The current masternode list has no registration with this proTxHash: removed, or registered again under a new one.">

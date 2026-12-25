@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { OperatorDiagnosis, OperatorDiagnosisData, OperatorDsl } from '@defcon/shared/dist/contracts';
 import { fetchOperatorDiagnosis } from '../services/api';
 import { formatUtcDate } from '../utils/formatters';
+import OwnLabel from './ui/OwnLabel';
 import TimeText from './ui/TimeText';
 import './OperatorDiagnosisPanel.css';
 
@@ -75,6 +76,7 @@ export function OperatorDiagnosisPanel({ filter, paused }: { filter: string; pau
         <tbody>{nodes.map(n => <tr key={n.proTxHash} className={n.operatorDiagnosis.some(d => d.operatorAction) ? 'operator-action-row' : ''}>
           <td><Link to={nodePermalink(n.proTxHash)}>{n.service || 'Unknown service'}</Link>
             <div className="mnh-meta-line" title={n.proTxHash}>{n.proTxHash.slice(0, 12)}</div>
+            <OwnLabel id={n.proTxHash} />
             {n.operatorDiagnosis.some(d => d.operatorAction) && <strong className="operator-action-badge">⚠ Operator action</strong>}</td>
           <td>{n.operatorDiagnosis.map(d => <Diagnosis key={d.code} diagnosis={d} />)}</td>
         </tr>)}</tbody></table></div>

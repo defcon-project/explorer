@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { HiOutlineWallet } from 'react-icons/hi2';
 import AddressFlow from '../components/flow/AddressFlow';
 import CopyButton from '../components/ui/CopyButton';
+import OwnLabelEditor from '../components/ui/OwnLabelEditor';
 import './PageStyles.css';
 import '../components/flow/flow.css';
 
@@ -20,6 +21,7 @@ export default function AddressPage() {
           {/* Keyed, so a "Copied" note for one address never shows beside the next one. */}
           <CopyButton key={address} value={address} label="address" />
         </div>
+        <OwnLabelEditor key={address} id={address} what="address" />
       </div>
       {/* A new address starts on page 1 with nothing carried over from the previous one. */}
       <AddressFlow key={address} address={address} />

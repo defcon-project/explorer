@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { BanAttributionProof } from '@defcon/shared/dist/contracts';
 import { fetchBanAttribution, fetchBanObservations } from '../services/validatedApi';
+import OwnLabel from './ui/OwnLabel';
 import TimeText from './ui/TimeText';
 import './BannedByPanel.css';
 
@@ -42,7 +43,7 @@ function Proof({ proof, now, paused }: { proof: BanAttributionProof; now: number
   return <div className="ban-proof">
     <details open><summary>1. Ban · chain evidence</summary>
       <p>Historical ban at <Link to={`/block/${proof.blockHash}`}>block {proof.blockHeight}</Link>. This does not describe the node's current ban state.</p>
-      <p>Node: <code>{proof.proTxHash}</code></p><p>Block: <code>{proof.blockHash}</code></p>
+      <p>Node: <code>{proof.proTxHash}</code><OwnLabel id={proof.proTxHash} /></p><p>Block: <code>{proof.blockHash}</code></p>
       <p>Parent: <Link to={`/block/${proof.parentHash}`}>{proof.parentHash}</Link></p>
       <p>Block time <TimeText value={proof.blockTime} /> · scoring checked <TimeText value={proof.checkedAt} /></p>
     </details>
@@ -81,7 +82,7 @@ export function BannedByPanel({ identity, height, paused }: { identity: string; 
     <div className="mnh-panel-header"><h2 className="mnh-panel-title">BANNED_BY · historical ban</h2>
       <button type="button" disabled={!selected || query.isFetching} onClick={() => void query.refetch()}>Refresh ban evidence</button></div>
     {!selected ? <p>Select “Ban evidence” beside a node's last ban block to inspect its cause.</p> : <>
-      <p className="ban-selected">Node <code>{proTxHash}</code> · requested ban block {banHeight}</p>
+      <p className="ban-selected">Node <code>{proTxHash}</code><OwnLabel id={proTxHash} /> · requested ban block {banHeight}</p>
       {!data ? <p role="status">{query.isFetching ? 'Checking ban evidence…' : 'Unknown · ban evidence unavailable or awaiting a fresh snapshot.'}</p>
         : !verified ? <p role="status">Unknown · {data.status === 'unknown' ? data.reason.replace(/_/g, ' ') : 'collector snapshot expired'}. No publishable ban cause. Unknown does not mean no ban or commitment.</p>
         : <><strong className="ban-evidence-badge">BANNED_BY · chain · verified historical ban</strong>

@@ -194,9 +194,10 @@ export async function fetchAddressGraph(
   return data.data;
 }
 
-export async function fetchAddressTxs(address: string, page = 1, limit = 20) {
+/** `kind`, `from` and `to` keep a part of the list; one that is left out filters nothing. */
+export async function fetchAddressTxs(address: string, page = 1, limit = 20, filter: { kind?: string; from?: string; to?: string } = {}) {
   const { data } = await api.get<PaginatedApiEnvelope<TxView>>(`/address/${address}/txs`, {
-    params: { page, limit },
+    params: { page, limit, ...filter },
   });
   return data;
 }

@@ -194,6 +194,67 @@
   color: var(--error);
 }
 
+/* Address page: which of the transactions are listed. */
+.address-tx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  margin-bottom: 0.6rem;
+}
+
+.address-tx-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.address-tx-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.address-tx-day input {
+  height: 34px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font: inherit;
+}
+
+.address-tx-day input:focus-visible {
+  border-color: var(--accent);
+}
+
+.address-tx-found {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.address-tx-found:empty {
+  display: none;
+}
+
+.address-tx-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+/* Where the two days stand below each other, their fields line up. */
+@media (max-width: 520px) {
+  .address-tx-day > span {
+    min-width: 2.4rem;
+  }
+}
+
 /* Address page: one line per transaction, opening its flow below. */
 .address-tx-rows {
   list-style: none;

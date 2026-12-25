@@ -223,6 +223,23 @@ the rules are fixed:
   do not add up to the coins in circulation.
 - Spending the output lowers the balance of its first address only. The others keep the amount.
 
+### Filtering the transactions of an address
+
+`GET /api/address/{address}/txs` lists the transactions of an address, newest first. Three optional parameters keep
+only a part of them, and `pagination.total` then counts what matches:
+
+- `kind`: `received`, `sent`, `stake` or `reward`. Every transaction of an address is of exactly one of them:
+  - `reward`: a block reward that pays the address, such as a masternode payment;
+  - `stake`: a stake the address put coins into, or that pays it. What a stake earned is inside it, not a `reward`;
+  - `received`: any other transaction that the address put nothing into, or got more from than it put in;
+  - `sent`: any other transaction that spent coins of the address, also when it sent them to itself.
+- `from` and `to`: days such as `2026-12-31`, in UTC, by the time of the block. Both days belong to the period.
+
+These are the filters of the address page, which keeps them in its own URL under the same names. A kind, a day or a
+period that makes no sense answers `400`. A filtered list may have to look at every transaction of the address, so
+it allows 120 requests a minute for each visitor. What an address received and sent is read from an index of its
+own (`address_transfers`), which MongoDB builds when the server first starts with this version.
+
 ### Blocks that were replaced
 
 The daemon can replace the last blocks of the chain by others (a chain reorganization). The explorer then

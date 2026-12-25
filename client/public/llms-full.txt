@@ -110,7 +110,7 @@ GET /api/ai/masternode?q=<ip|ip:port|proTxHash>
 - /api/txs/latest
 - /api/tx/:txid
 - /api/address/:address
-- /api/address/:address/txs
+- /api/address/:address/txs?kind=received|sent|stake|reward&from=YYYY-MM-DD&to=YYYY-MM-DD (all three optional)
 - /api/richlist
 - /api/richlist/distribution
 - /api/network

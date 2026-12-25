@@ -267,13 +267,15 @@ An ordinary transaction to its sender's own address is listed. Before 2026-12 th
 too, and only from the latest 200 that were not block rewards. The server reads it from a partial index of the
 transactions (`transfer_candidates`), which MongoDB builds when the server first starts with this version.
 
-The amount the home page shows for a transfer is its largest output; under it the page says what the other
-outputs add up to and how many there are ("+110,726.64 in 1 other output"), and the exact figures are in the
-row's tooltip. The change often goes to a new address, so the chain does not show which output paid someone
-else: when a small payment is made from a large coin, the largest output is the change and the payment is the
-amount under it. The API is unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount
-is in `vout`. When an output's amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and
-the other lists and pages still show the sum of all outputs.
+The amount the home page shows for a transfer is what was paid; under it the page says what the other outputs
+add up to and how many there are ("+110,726.64 in 1 other output"), and the exact figures are in the row's
+tooltip. The chain does not mark change, and the change often goes to a new address, so this is a reading, not a
+fact of the chain: people send round amounts, and the change is what the fee has left of a coin. An output with at
+least two decimals more than every other one is taken for the change, and the largest of the rest is shown; without
+such an output, the largest of all. A payment that is as odd as its change can still be mistaken for it. The API is
+unchanged: `totalValueOut` is still the sum of all outputs, and each output's amount is in `vout`. When an output's
+amount is not known, the page falls back to `totalValueOut`. Rewards, stakes and the other lists and pages still show
+the sum of all outputs.
 
 ### What a masternode was paid
 

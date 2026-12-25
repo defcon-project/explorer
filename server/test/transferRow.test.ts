@@ -4,7 +4,7 @@ import { otherOutputsText, transferRowTitle } from '../../client/src/components/
 // The small line and the title of a transfer's row on the home page.
 
 const COIN = 100_000_000n;
-const split = (largestSat: bigint, othersSat: bigint, otherCount: number) => ({ largestSat, othersSat, otherCount });
+const split = (shownSat: bigint, othersSat: bigint, otherCount: number) => ({ shownSat, othersSat, otherCount });
 
 describe('the line under a transfer\'s amount', () => {
   it('says how much the other output is, to the cent', () => {
@@ -40,8 +40,8 @@ describe('the line under a transfer\'s amount', () => {
 describe('the title of a transfer\'s row', () => {
   it('gives the exact amounts and says why the row does not show their sum', () => {
     expect(transferRowTitle(split(1_000_000n * COIN, 11_072_663_999_696n, 1))).toBe(
-      'Largest output: 1,000,000 DFCN. 1 other output: 110,726.63999696 DFCN. All outputs: 1,110,726.63999696 DFCN. ' +
-        'The chain does not mark change, so the list cannot tell which output paid someone else.'
+      'Amount shown: 1,000,000 DFCN. 1 other output: 110,726.63999696 DFCN. All outputs: 1,110,726.63999696 DFCN. ' +
+        'The chain does not mark change. An output with clearly more decimals than the others is taken for it.'
     );
     expect(transferRowTitle(split(900n, 1000n, 3))).toContain('3 other outputs: 0.00001 DFCN. All outputs: 0.000019 DFCN.');
   });

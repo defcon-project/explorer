@@ -28,9 +28,9 @@ export function otherOutputsText(split: OutputSplit): string | null {
 export function transferRowTitle(split: OutputSplit): string | null {
   if (split.otherCount === 0) return null;
   return [
-    `Largest output: ${formatSats(split.largestSat)} DFCN.`,
+    `Amount shown: ${formatSats(split.shownSat)} DFCN.`,
     `${outputs(split.otherCount)}: ${formatSats(split.othersSat)} DFCN.`,
-    `All outputs: ${formatSats(split.largestSat + split.othersSat)} DFCN.`,
-    'The chain does not mark change, so the list cannot tell which output paid someone else.',
+    `All outputs: ${formatSats(split.shownSat + split.othersSat)} DFCN.`,
+    'The chain does not mark change. An output with clearly more decimals than the others is taken for it.',
   ].join(' ');
 }

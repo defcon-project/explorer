@@ -17,7 +17,9 @@ function Observations({ proof, enabled, now, paused }: { proof: BanAttributionPr
   const query = useQuery({ queryKey: ['ban-observations', proof.proTxHash, proof.blockHash, proof.quorumType, proof.quorumHash, page],
     queryFn: () => fetchBanObservations(proof, page), enabled, retry: false,
     refetchInterval: !enabled || paused ? false : 90000 });
-  const data = enabled && !query.isError && !query.isFetching && fresh(query.data?.generatedAt, now) ? query.data : undefined;
+  // `now` is from the panel's last drawing. An answer that came since then draws only this part, and would look like one
+  // from the future.
+  const data = enabled && !query.isError && !query.isFetching && fresh(query.data?.generatedAt, Math.max(now, Date.now())) ? query.data : undefined;
   return <div className="ban-observations">
     <p>Log observations are unverified. Matching anchors do not establish why DKG participation failed. Reporter counts can overlap between events and must not be added together.</p>
     {!data ? <p role="status">{query.isFetching ? 'Loading observations…' : 'Observations unavailable or awaiting a fresh snapshot.'}</p> : <>
